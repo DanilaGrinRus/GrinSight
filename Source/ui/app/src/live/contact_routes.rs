@@ -200,6 +200,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             joins: if row.mismatch { Default::default() } else {
                 joins(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.key.as_str()).unwrap_or_default().into()
             },
+            perhaps: if row.mismatch { Default::default() } else {
+                perhaps(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.shown.as_str()).unwrap_or_default().into()
+            },
         });
     }
     crate::people_filter::coverage(&mut endpoints);
@@ -246,14 +249,29 @@ pub(super) fn joins<'a>(f: &'a Flow, c: &ContactRec) -> Option<&'a ContactRec> {
     others.next().filter(|_| others.next().is_none())
 }
 
+/// An entry of the other kind that reads like the same person: the name or the
+/// address is the same and nothing contradicts it. Neither is a proof, so this
+/// is only asked about and never said as a fact.
+fn perhaps<'a>(f: &'a Flow, c: &ContactRec) -> Option<&'a ContactRec> {
+    fn address(c: &ContactRec) -> Option<&str> { c.address.as_deref().filter(|a| !a.is_empty()) }
+    let fit = |c: &ContactRec| c.channel_active && !c.needs_signed_invite && !f.links.contains_key(&c.key) && !f.moved.contains(&c.key);
+    if !fit(c) { return None; }
+    let name = fly_paycore_board_pipe::name_as_read(&c.raw_name);
+    let mut others = f.contacts.iter().filter(|o| o.glaux != c.glaux && fit(o) && match (address(o), address(c)) {
+        (Some(a), Some(b)) => a == b,
+        _ => !name.is_empty() && fly_paycore_board_pipe::name_as_read(&o.raw_name) == name,
+    });
+    others.next().filter(|_| others.next().is_none())
+}
+
 fn join_params(f: &Flow, key: &str) -> Option<Value> {
     let a = f.contacts.iter().find(|c| c.key == key)?;
-    let b = joins(f, a)?;
     // and the same from the other side
-    if joins(f, b)?.key != a.key { return None; }
+    let b = joins(f, a).filter(|b| joins(f, b).is_some_and(|c| c.key == a.key))
+        .or_else(|| perhaps(f, a).filter(|b| perhaps(f, b).is_some_and(|c| c.key == a.key)))?;
     let (n, g) = if a.glaux { (b, a) } else { (a, b) };
-    let address = payment_address_key(n.address.as_deref(), f.testnet?).ok()?.map(|k| hex(&k))?;
-    Some(json!({"nostr":n.key, "glaux":g.key, "linked":true, "nostr_address":address, "glaux_address":address}))
+    let address = |c: &ContactRec| payment_address_key(c.address.as_deref().filter(|a| !a.is_empty()), f.testnet?).ok().map(|a| a.map(|k| hex(&k)));
+    Some(json!({"nostr":n.key, "glaux":g.key, "linked":true, "nostr_address":address(n)?, "glaux_address":address(g)?}))
 }
 
 fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) -> Option<Value> {
@@ -474,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn two_entries_are_joined_in_one_press_only_when_both_were_compared() -> Result<(), Box<dyn std::error::Error>> {
+    fn compared_entries_are_offered_as_one_person_and_alike_ones_are_asked_about() -> Result<(), Box<dyn std::error::Error>> {
         let mut contacts = pair().contacts;
         let address = address_of_key(&[7; 32], true);
         for c in &mut contacts { c.address = Some(address.clone()); c.checked = true; }
@@ -486,19 +504,26 @@ mod tests {
             assert_eq!((params["nostr"].as_str(), params["glaux"].as_str()), (Some(n.as_str()), Some(g.as_str())));
             assert_eq!(params["nostr_address"], "07".repeat(32));
         }
-        // a name is never enough, and neither is a copied address
+        // a name is never said to be the same person, and neither is a copied
+        // address: of these the owner is asked, unless something contradicts
         let other = address_of_key(&[8; 32], true);
-        let spoil: [&dyn Fn(&mut Vec<ContactRec>); 5] = [
-            &|c| c[0].checked = false,
-            &|c| c[1].checked = false,
-            &|c| c[0].address = Some(other.clone()),
-            &|c| c.iter_mut().for_each(|c| c.address = None),
-            &|c| { let mut third = c[0].clone(); third.key = "33".repeat(32); c.push(third); },
+        let spoil: [(bool, &dyn Fn(&mut Vec<ContactRec>)); 8] = [
+            (true, &|c| c[0].checked = false),
+            (true, &|c| c[1].checked = false),
+            (true, &|c| c.iter_mut().for_each(|c| c.address = None)),
+            (true, &|c| c[0].address = None),
+            (false, &|c| { c[0].address = None; c[0].raw_name = "Eve".into(); }),
+            (false, &|c| c[0].address = Some(other.clone())),
+            (false, &|c| { c[0].checked = false; c[0].needs_signed_invite = true; }),
+            (false, &|c| { let mut third = c[0].clone(); third.key = "33".repeat(32); c.push(third); }),
         ];
-        for (i, spoil) in spoil.iter().enumerate() {
+        for (i, (asked, spoil)) in spoil.iter().enumerate() {
             let mut rows = contacts.clone();
             spoil(&mut rows);
-            assert!(join_params(&flow(rows), &n).is_none(), "{i}");
+            let f = flow(rows);
+            let row = f.contacts.iter().find(|c| c.key == n).ok_or("no contact")?;
+            assert!(joins(&f, row).is_none(), "{i}");
+            assert_eq!((perhaps(&f, row).is_some(), join_params(&f, &n).is_some()), (*asked, *asked), "{i}");
         }
         let mut linked = flow(contacts);
         linked.links = Links::from([(n.clone(), g.clone()), (g, n.clone())]);

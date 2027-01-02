@@ -519,9 +519,6 @@ msgstr "Всё, что этот кошелёк хранит на этом ком
 msgid "What is this?"
 msgstr "Что это?"
 
-msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "Бледное кольцо — не начато. Кольцо — идёт. Закрашенный круг — готово. Цвет предупреждения — нужно ваше внимание."
-
 msgid "Which characters a password may have"
 msgstr "Какие символы подходят для пароля"
 
@@ -563,9 +560,6 @@ msgstr "Отправить напрямую"
 
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor выключается сразу, кошелёк остаётся открытым; дальше платежи идут напрямую, пока вы не включите Tor обратно."
-
-msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "Включить Tor? Действует сразу; Tor нужно немного времени, чтобы подняться."
 
 msgid "All"
 msgstr "Все"
@@ -831,9 +825,6 @@ msgstr "Это разрешает доставку и тех сообщений 
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Прокси видит ваш IP и разрешает имена релеев."
 
-msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
-msgstr "Пока доставка недоступна, выберите маршрут Nostr или передайте Slatepack вручную."
-
 msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
 msgstr "Tor выключен или соединение ещё не подтверждено. Можно передать Slatepack вручную или выбрать маршрут Nostr."
 
@@ -1020,9 +1011,6 @@ msgstr "Перенести"
 msgid "Check files"
 msgstr "Проверить файлы"
 
-msgid "Hide routes"
-msgstr "Скрыть маршруты"
-
 msgid "Hide the message key QR code"
 msgstr "Скрыть QR-код ключа Nostr"
 
@@ -1034,9 +1022,6 @@ msgstr "Операции"
 
 msgid "QR code for the message key"
 msgstr "QR-код ключа Nostr"
-
-msgid "Show routes"
-msgstr "Показать маршруты"
 
 msgid "The wallet password is too short"
 msgstr "Пароль слишком короткий"
@@ -1445,9 +1430,6 @@ msgstr "Применяем настройки подключения…"
 
 msgid "Back to Tor"
 msgstr "Вернуться на Tor"
-
-msgid "Changing this setting opens a confirmation for the wallet's whole connection."
-msgstr "Подтверждение изменит маршрут всего кошелька."
 
 msgid "Not now"
 msgstr "Не сейчас"
@@ -3464,6 +3446,9 @@ msgstr "Найти людей"
 msgid "No one on the board yet."
 msgstr "На доске пока никого нет."
 
+msgid "Looking for people…"
+msgstr "Ищем людей…"
+
 msgid "The board is starting…"
 msgstr "Доска запускается…"
 
@@ -3685,12 +3670,6 @@ msgstr "Центр связи"
 
 msgid "How the wallet goes online"
 msgstr "Как кошелёк выходит в сеть"
-
-msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
-msgstr "Сообщения и платежи контактам. Через Tor подключается после того, как поднялся Tor, а не одновременно с ним."
-
-msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
-msgstr "Серверы, где хранятся сообщения Nostr. Кошелёк слушает все релеи своего списка; платёж контакта дойдёт, если у вас есть хотя бы один общий релей."
 
 msgid "Sync log"
 msgstr "Синхронизация"
@@ -3988,15 +3967,6 @@ msgstr "Синхронизация и Nostr напрямую"
 
 msgid "Custom"
 msgstr "Свой"
-
-msgid "Reset to default"
-msgstr "Сбросить по умолчанию"
-
-msgid "Turn on Tor to select a routing profile."
-msgstr "Включите Tor, чтобы выбрать профиль маршрутизации."
-
-msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
-msgstr "Службы, использующие Tor, ждут его восстановления. GlauxMail настраивается отдельно."
 
 msgid "Apply"
 msgstr "Применить"
@@ -6845,6 +6815,9 @@ msgstr "Вам переводят {} GRIN"
 msgid "You have two entries for this person"
 msgstr "У вас две записи этого человека"
 
+msgid "There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one."
+msgstr "Среди ваших контактов есть ещё «{}». Объединяйте, только если это один человек: переписка и платежи станут общими."
+
 msgid "Join them"
 msgstr "Объединить"
 
@@ -6952,9 +6925,6 @@ msgstr "Показать ход проверки"
 
 msgid "Fix Tor"
 msgstr "Исправить Tor"
-
-msgid "Show other ways"
-msgstr "Показать другие способы"
 
 msgid "No data"
 msgstr "Нет данных"
@@ -7064,9 +7034,6 @@ msgstr "Скопируйте текст и отправьте в любом ме
 msgid "Always"
 msgstr "Всегда"
 
-msgid "Other services"
-msgstr "Другие сервисы"
-
 msgid "Overview"
 msgstr "Обзор"
 
@@ -7075,9 +7042,6 @@ msgstr "Журнал"
 
 msgid "Last events"
 msgstr "Последние события"
-
-msgid "Open the journal"
-msgstr "Открыть журнал"
 
 msgid "Changes of branch"
 msgstr "Смены ветви"
@@ -7333,3 +7297,51 @@ msgstr "Они видят ваш IP-адрес, как любой узел Grin.
 
 msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
 msgstr "Адрес пришёл со ссылкой, ответом он ещё не подтверждён. Спросите человека, прежде чем платить на него."
+
+msgid "Listings and people"
+msgstr "Объявления и люди"
+
+msgid "Checked block"
+msgstr "Проверенный блок"
+
+msgid "Nodes and their response"
+msgstr "Узлы и их ответ"
+
+msgid "Your IP address is seen by: {}"
+msgstr "Ваш IP-адрес видят: {}"
+
+msgid "Countries of the nodes"
+msgstr "Страны узлов"
+
+msgid "Checkpoints of the chain"
+msgstr "Точки цепи"
+
+msgid "Nobody sees your IP address."
+msgstr "Ваш IP-адрес не видит никто."
+
+msgid "Tor for payments only"
+msgstr "Tor только для платежей"
+
+msgid "Grin nodes"
+msgstr "Узлы Grin"
+
+msgid "Everything through Tor"
+msgstr "Всё через Tor"
+
+msgid "Your grin1 address"
+msgstr "Ваш адрес grin1"
+
+msgid "Quality over"
+msgstr "Качество за"
+
+msgid "Network and journal"
+msgstr "Сеть и журнал"
+
+msgid "Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address."
+msgstr "Через Tor ваш IP-адрес не видит никто, но связь медленнее. Напрямую быстрее, но узлы и реле видят ваш IP-адрес."
+
+msgid "Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either."
+msgstr "Платежи на ваш адрес всегда идут через Tor. GlauxMail идёт через I2P, он тоже не показывает ваш IP-адрес."
+
+msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
+msgstr "Если Tor закрыт, нажмите «Проверить»: кошелёк сам найдёт путь."

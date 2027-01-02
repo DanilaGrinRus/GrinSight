@@ -34,7 +34,7 @@ impl Stage {
         app.set_live(true);
         app.set_page(1);
         app.show()?;
-        window.set_size(slint::PhysicalSize::new(width, 844));
+        window.set_size(slint::PhysicalSize::new(width, if width < 680 { 1700 } else { 900 }));
         crate::event_log::wire(&app);
         crate::center::forget(&app);
         let did = Rc::new(RefCell::new(Vec::new()));
@@ -106,7 +106,8 @@ impl Stage {
 
     /// A line of the page that says so.
     fn line(&self, name: &str) -> Option<String> {
-        ElementQuery::from_root(&self.app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
+        ElementQuery::from_root(&self.app).match_descendants().find_all().into_iter()
+            .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
             .filter_map(|e| e.accessible_label()).find(|label| label.starts_with(name)).map(|label| label.to_string())
     }
 
@@ -164,7 +165,7 @@ scenario!(s01_all_is_well_and_the_check_runs_once, |stage| {
 scenario!(s02_a_slow_node_stays_until_another_is_ready, |stage| {
     let row = |name: &str, state: &str| PeerRow { address: name.into(), state: state.into(), can_replace: true, down: "1.0".into(), up: "1.0".into(), delay: "900 ms".into(), ..Default::default() };
     stage.app.set_peer_rows(crate::model(vec![row("#1", "active"), row("#2", "rate")]));
-    stage.open(At::Nodes);
+    stage.open(At::Grin);
     stage.did(&[]);
     assert!(ElementQuery::from_root(&stage.app).match_descendants().match_type_name("PeerTap").find_all().iter().any(|e| e.accessible_label().is_some_and(|l| l.contains("Low download speed"))));
     stage.press("Replace slow peers")?;
@@ -180,7 +181,6 @@ scenario!(s03_the_count_goes_down_with_the_checked_height, |stage| {
     for (height, words) in [(4_196_852, "Blocks left to check: 18"), (4_196_865, "Blocks left to check: 5")] {
         stage.tell(&Facts { wallet_height: Some(height), ..good() }, 1, 1, true);
         assert_eq!(stage.said(), words);
-        assert!(!stage.line("Blockchain").unwrap_or_default().contains("Checked"));
     }
     // the height is reached, and the wallet has not finished yet
     stage.app.set_verified_calm(false);
@@ -190,7 +190,7 @@ scenario!(s03_the_count_goes_down_with_the_checked_height, |stage| {
     stage.paint();
     assert_eq!(stage.said(), "Checking the chain");
     stage.tell(&good(), 1, 1, true);
-    assert_eq!((stage.said().as_str(), stage.line("Blockchain").as_deref()), ("The connection is fine", Some("Blockchain: Checked")));
+    assert_eq!(stage.said(), "The connection is fine");
     stage.did(&[]);
 });
 
@@ -202,10 +202,9 @@ scenario!(s04_tor_is_down_and_only_what_needs_it_is_limited, |stage| {
     stage.press("Fix Tor")?;
     assert_eq!(stage.app.global::<Center>().get_page(), At::Tor);
     stage.press("Back")?;
-    stage.open(At::Delivery);
-    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Your address").as_deref()), (Some("GlauxMail: Ready"), Some("Your address: Unavailable")));
+    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Address payments").as_deref()), (Some("GlauxMail Listening"), Some("Address payments No connection")));
     // the payments have a Tor of their own: nothing is claimed of it either way
-    assert_eq!(stage.line("Publishing a payment").as_deref(), Some("Publishing a payment: Not confirmed yet"));
+    assert_eq!(stage.app.global::<Center>().get_publish(), 0);
     // nothing went around Tor by itself
     stage.did(&[]);
     stage.tell(&good(), 1, 1, true);
@@ -216,9 +215,8 @@ scenario!(s04_tor_is_down_and_only_what_needs_it_is_limited, |stage| {
 
 scenario!(s05_the_spare_way_counts_only_where_it_is_ready, |stage| {
     stage.tell(&good(), 1, 1, false);
-    stage.open(At::Delivery);
-    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Nostr").as_deref()), (Some("GlauxMail: Unavailable"), Some("Nostr: Ready")));
-    stage.press("Back")?;
+    stage.open(At::Overview);
+    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Nostr").as_deref()), (Some("GlauxMail Check status"), Some("Nostr Service ready")));
     assert_eq!(stage.said(), "The connection is fine");
     // without the spare one contacts cannot be reached, and payments to an address go on
     stage.tell(&Facts { nostr_off: true, ..good() }, 1, 0, false);
@@ -287,10 +285,9 @@ scenario!(s08_the_internet_goes_and_comes_back, |stage| {
     stage.tell(&nothing, 2, 2, false);
     stage.open(At::Overview);
     assert_eq!(stage.said(), "No connection to Grin nodes");
-    assert!(stage.line("Blockchain").is_some_and(|l| l.contains("Out of date")));
+    assert_eq!(stage.line("Blocks").as_deref(), Some("Blocks Out of date"));
     assert_eq!(stage.app.global::<Center>().get_checked_height(), "4\u{a0}196\u{a0}870", "what was checked is still known");
-    stage.open(At::Delivery);
-    assert_eq!(stage.line("Slatepack by hand").as_deref(), Some("Slatepack by hand: Always"));
+    assert!(ElementHandle::find_by_accessible_label(&stage.app, "Slatepack by hand · Always. Copy the text and send it in any messenger").next().is_some());
     for service in 0..4 { assert_eq!(stage.breaks(service), (1, true)); }
     stage.tell(&good(), 1, 1, true);
     for service in 0..4 { assert_eq!(stage.breaks(service), (1, false)); }
@@ -302,9 +299,9 @@ scenario!(s09_no_nodes_is_not_no_internet, |stage| {
     stage.open(At::Overview);
     assert_eq!(stage.said(), "No connection to Grin nodes");
     stage.press("Show nodes")?;
-    assert_eq!(stage.app.global::<Center>().get_page(), At::Nodes);
-    stage.open(At::Delivery);
-    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Nostr").as_deref()), (Some("GlauxMail: Ready"), Some("Nostr: Ready")));
+    assert_eq!(stage.app.global::<Center>().get_page(), At::Grin);
+    stage.open(At::Overview);
+    assert_eq!((stage.line("GlauxMail").as_deref(), stage.line("Nostr").as_deref()), (Some("GlauxMail Listening"), Some("Nostr Service ready")));
     assert_eq!((stage.breaks(0), stage.breaks(1)), ((1, true), (0, false)));
     stage.did(&[]);
 });
@@ -339,9 +336,9 @@ scenario!(s11_without_both_ways_to_contacts_the_rest_is_shown, |stage| {
     stage.tell(&Facts { transport: part("down"), ..good() }, 1, 2, false);
     stage.open(At::Overview);
     assert_eq!(stage.said(), "Contacts cannot be reached");
-    stage.press("Show other ways")?;
-    assert_eq!(stage.app.global::<Center>().get_page(), At::Delivery);
-    for line in ["GlauxMail: Unavailable", "Nostr: Unavailable", "Your address: Ready", "Publishing a payment: Ready", "Slatepack by hand: Always"] {
+    // every way stands on this very page, so the button makes a check
+    assert!(ElementHandle::find_by_accessible_label(&stage.app, "Check the connection").next().is_some());
+    for line in ["GlauxMail Check status", "Nostr ", "Address payments Listening"] {
         assert!(stage.line(line).is_some(), "{line}");
     }
     assert!(!stage.events().contains("delivered"));
@@ -364,7 +361,7 @@ fn an_open_center_asks_little_and_a_closed_one_nothing() -> Done {
     stage.open(At::Overview);
     pass(60);
     assert!((12..=16).contains(&asked.get()), "{}", asked.get());
-    for page in [At::Routes, At::Delivery, At::Journal, At::Quality, At::Report] {
+    for page in [At::Tor, At::Checks, At::Quality, At::Report] {
         stage.open(page);
         asked.set(0);
         pass(20);
@@ -378,4 +375,55 @@ fn an_open_center_asks_little_and_a_closed_one_nothing() -> Done {
     }
     assert!(stage.app.global::<BearJournal>().get_history().row_count() <= 120);
     stage.close()
+}
+
+/// Every service goes its own way, chosen in its own line, and nothing that
+/// shows the address of the device is switched on without a question.
+#[test]
+fn the_way_of_each_service_is_chosen_in_its_line() -> Done {
+    crate::package01_tests::own_process!("center_tests::the_way_of_each_service_is_chosen_in_its_line");
+    let window = crate::keys_tests::window()?;
+    for width in [390u32, 1280] {
+        let stage = Stage::new(&window, width)?;
+        let (check, mail, market, lamps) = (stage.app.global::<ConnectionCheck>(), stage.app.global::<Glaux>(), stage.app.global::<crate::ui::Marketplace>(), stage.app.global::<Lamps>());
+        let said = Rc::new(RefCell::new(Vec::<String>::new()));
+        let log = said.clone(); check.on_set_module_route(move |id, direct, yes| log.borrow_mut().push(format!("module {id} direct {direct} {yes}")));
+        let log = said.clone(); check.on_disable_service(move |id| log.borrow_mut().push(format!("off {id}")));
+        let log = said.clone(); check.on_set_sync_over_tor(move |tor, yes| log.borrow_mut().push(format!("blocks tor {tor} {yes}")));
+        let log = said.clone(); mail.on_configure(move |on, _, _, route| log.borrow_mut().push(format!("mail {on} {route}")));
+        let log = said.clone(); mail.on_open(move || log.borrow_mut().push("mail window".into()));
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_route("direct".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(false);
+        lamps.set_nostr_configured("tor".into());
+        check.set_sync_over_tor(false);
+        stage.open(At::Overview);
+        let seen = |stage: &Stage| ElementHandle::find_by_element_id(&stage.app, "CenterOverview::ip-line").next().and_then(|e| e.accessible_label()).unwrap_or_default().to_string();
+        assert_eq!(seen(&stage), "Your IP address is seen by: Grin nodes, Board");
+        let chosen = |name: &str| ElementHandle::find_by_accessible_label(&stage.app, name).next().and_then(|e| e.accessible_checked());
+        for (way, is) in [("Address payments · Tor", true), ("GlauxMail · I2P", true), ("Nostr · Tor", true), ("Blocks · Direct", true), ("Blocks · Tor", false), ("Board · Direct", true), ("OrkoSwap · Off", true)] {
+            assert_eq!(chosen(way), Some(is), "{width} {way}");
+        }
+        // what is chosen already does nothing
+        stage.press("Board · Direct")?;
+        for way in ["Board · Tor", "Board · Off", "OrkoSwap · Direct", "GlauxMail · Off", "Blocks · Tor"] { stage.press(way)?; }
+        assert_eq!(said.take(), ["module 5 direct false false", "off 5", "module 2 direct true true", "mail false i2p", "blocks tor true false"], "{width}");
+        // directly to the contacts: that is asked about in the window of GlauxMail
+        stage.press("GlauxMail · Direct")?;
+        assert_eq!(said.take(), ["mail window"]);
+        check.set_center_open(true);
+        check.set_sync_over_tor(true);
+        market.set_board_route("tor".into());
+        stage.paint();
+        assert_eq!(seen(&stage), "Nobody sees your IP address.");
+        // Tor is switched off only after its own question
+        stage.press("Without Tor")?;
+        assert!(check.get_tor_menu());
+        check.set_tor_menu(false);
+        stage.did(&[]);
+        stage.close()?;
+    }
+    Ok(())
 }

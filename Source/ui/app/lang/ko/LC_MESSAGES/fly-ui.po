@@ -57,9 +57,6 @@ msgstr "2시간 전"
 msgid "A"
 msgstr "A"
 
-msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "흐린 원은 시작 전, 원은 진행 중, 채워진 표시는 완료입니다. 경고색은 확인이 필요함을 뜻합니다."
-
 #. runtime
 msgid "A message is at most 2000 bytes"
 msgstr "메시지는 최대 2000 바이트입니다"
@@ -1304,9 +1301,6 @@ msgstr "네, 지금 보낼게요"
 
 msgid "Switch Tor off for all payments"
 msgstr "모든 결제에서 Tor 끄기"
-
-msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "Tor를 켤까요? 설정은 즉시 적용되지만 Tor 연결에는 잠시 시간이 걸립니다."
 
 msgid "Switch off"
 msgstr "끄기"
@@ -2819,9 +2813,6 @@ msgstr "대기 중인 Slatepack 메시지도 전달합니다. Grin 네트워크�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "프록시가 릴레이 이름을 확인하며 내 IP 주소를 볼 수 있습니다."
 
-msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
-msgstr "전달할 수 없는 동안 Nostr 경로를 선택하거나 Slatepack을 수동으로 전달하세요."
-
 msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
 msgstr "Tor가 꺼져 있거나 연결이 확인되지 않았습니다. Slatepack을 수동으로 전달하거나 Nostr 경로를 선택하세요."
 
@@ -3367,9 +3358,6 @@ msgstr "이 프로필을 열지 못했습니다. 다시 검색하세요."
 msgid "Check files"
 msgstr "파일 확인"
 
-msgid "Hide routes"
-msgstr "연결 경로 숨기기"
-
 msgid "Hide the message key QR code"
 msgstr "메시지 키 QR 코드 숨기기"
 
@@ -3383,9 +3371,6 @@ msgstr "거래 내역"
 
 msgid "QR code for the message key"
 msgstr "메시지 키 QR 코드"
-
-msgid "Show routes"
-msgstr "연결 경로 표시"
 
 msgid "The wallet password is too short"
 msgstr "지갑 비밀번호가 너무 짧습니다"
@@ -4081,9 +4066,6 @@ msgstr "연결 설정 적용 중…"
 
 msgid "Back to Tor"
 msgstr "Tor로 돌아가기"
-
-msgid "Changing this setting opens a confirmation for the wallet's whole connection."
-msgstr "확인하면 지갑 전체의 연결이 변경됩니다."
 
 msgid "Not now"
 msgstr "나중에"
@@ -7363,6 +7345,9 @@ msgstr "사람 찾기"
 msgid "No one on the board yet."
 msgstr "게시판에 아직 아무도 없습니다."
 
+msgid "Looking for people…"
+msgstr "사람을 찾는 중…"
+
 msgid "The board is starting…"
 msgstr "게시판을 시작하는 중…"
 
@@ -7584,12 +7569,6 @@ msgstr "네트워크 센터"
 
 msgid "How the wallet goes online"
 msgstr "지갑이 온라인에 연결되는 방법"
-
-msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
-msgstr "연락처에 보내는 메시지와 결제. Tor를 거칠 때는 Tor가 준비된 다음에 연결합니다."
-
-msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
-msgstr "Nostr 메시지를 보관하는 서버. 지갑은 목록의 모든 릴레이를 듣습니다. 연락처와 릴레이를 하나 이상 공유하면 결제가 도착합니다."
 
 msgid "Sync log"
 msgstr "동기화 기록"
@@ -8078,15 +8057,6 @@ msgstr "동기화 및 Nostr 직접 연결"
 
 msgid "Custom"
 msgstr "사용자 지정"
-
-msgid "Reset to default"
-msgstr "기본값으로 재설정"
-
-msgid "Turn on Tor to select a routing profile."
-msgstr "경로 프로필을 선택하려면 Tor를 켜세요."
-
-msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
-msgstr "Tor를 사용하는 서비스는 다시 연결될 때까지 기다립니다. GlauxMail은 별도로 설정합니다."
 
 msgid "Apply"
 msgstr "적용"
@@ -12972,6 +12942,9 @@ msgstr "{} GRIN을 받는 중"
 msgid "You have two entries for this person"
 msgstr "이 사람의 항목이 두 개 있습니다"
 
+msgid "There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one."
+msgstr "연락처에 “{}”이(가) 하나 더 있습니다. 같은 사람일 때만 합치세요. 메시지와 결제가 하나로 합쳐집니다."
+
 msgid "Join them"
 msgstr "합치기"
 
@@ -13080,9 +13053,6 @@ msgstr "진행 상황 보기"
 msgid "Fix Tor"
 msgstr "Tor 고치기"
 
-msgid "Show other ways"
-msgstr "다른 방법 보기"
-
 msgid "No data"
 msgstr "데이터 없음"
 
@@ -13188,9 +13158,6 @@ msgstr "텍스트를 복사해 아무 메신저로나 보내세요"
 msgid "Always"
 msgstr "항상"
 
-msgid "Other services"
-msgstr "기타 서비스"
-
 msgid "Overview"
 msgstr "개요"
 
@@ -13199,9 +13166,6 @@ msgstr "기록"
 
 msgid "Last events"
 msgstr "최근 이벤트"
-
-msgid "Open the journal"
-msgstr "기록 열기"
 
 msgid "Changes of branch"
 msgstr "분기 전환"
@@ -13456,3 +13420,51 @@ msgstr "모든 Grin 노드와 마찬가지로 IP 주소가 보입니다. 모든 
 
 msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
 msgstr "이 주소는 링크에 들어 있던 것으로 아직 답장으로 확인되지 않았습니다. 결제하기 전에 본인에게 확인하세요."
+
+msgid "Listings and people"
+msgstr "게시물과 사람"
+
+msgid "Checked block"
+msgstr "검증된 블록"
+
+msgid "Nodes and their response"
+msgstr "노드와 응답 시간"
+
+msgid "Your IP address is seen by: {}"
+msgstr "IP 주소를 볼 수 있는 곳: {}"
+
+msgid "Countries of the nodes"
+msgstr "노드의 국가"
+
+msgid "Checkpoints of the chain"
+msgstr "체인 체크포인트"
+
+msgid "Nobody sees your IP address."
+msgstr "아무도 IP 주소를 볼 수 없습니다."
+
+msgid "Tor for payments only"
+msgstr "결제만 Tor로"
+
+msgid "Grin nodes"
+msgstr "Grin 노드"
+
+msgid "Everything through Tor"
+msgstr "모두 Tor로"
+
+msgid "Your grin1 address"
+msgstr "내 grin1 주소"
+
+msgid "Quality over"
+msgstr "품질 기간"
+
+msgid "Network and journal"
+msgstr "네트워크와 기록"
+
+msgid "Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address."
+msgstr "Tor를 쓰면 아무도 IP 주소를 볼 수 없지만 느립니다. 직접 연결은 빠르지만 노드와 릴레이가 IP 주소를 봅니다."
+
+msgid "Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either."
+msgstr "내 주소로 오는 결제는 항상 Tor를 거칩니다. GlauxMail은 I2P를 거치며, 역시 IP 주소를 보여 주지 않습니다."
+
+msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
+msgstr "Tor가 차단되었으면 “확인”을 누르세요. 지갑이 스스로 경로를 찾습니다."

@@ -319,16 +319,6 @@
     "tr": "Yön",
     "zh": "方向"
   },
-  "Each part by itself": {
-    "de": "Jeder Teil einzeln",
-    "es": "Cada parte por separado",
-    "fr": "Chaque partie séparément",
-    "ja": "部分ごとに個別",
-    "ko": "부분별로 따로",
-    "ru": "Каждая часть отдельно",
-    "tr": "Her parça ayrı ayrı",
-    "zh": "各部分单独设置"
-  },
   "Everyone can read a listing. Do not write your words, passwords or your home address in it.": {
     "de": "Eine Anzeige kann jeder lesen. Schreiben Sie keine Wörter, Passwörter oder Ihre Wohnadresse hinein.",
     "es": "Cualquiera puede leer un anuncio. No escribas tus palabras, contraseñas ni tu domicilio.",
@@ -1579,16 +1569,6 @@
     "tr": "Ödemeler için Tor",
     "zh": "付款使用 Tor"
   },
-  "Tor for payments, the rest directly": {
-    "de": "Tor für Zahlungen, alles andere direkt",
-    "es": "Tor para los pagos, lo demás directo",
-    "fr": "Tor pour les paiements, le reste en direct",
-    "ja": "支払いは Tor、その他は直接",
-    "ko": "결제는 Tor, 나머지는 직접 연결",
-    "ru": "Tor для платежей, остальное напрямую",
-    "tr": "Ödemeler Tor ile, geri kalanı doğrudan",
-    "zh": "付款使用 Tor，其余直接连接"
-  },
   "Tor through Snowflake": {
     "de": "Tor über Snowflake",
     "es": "Tor por Snowflake",
@@ -1808,16 +1788,6 @@
     "ru": "Вы работаете без Tor, поэтому платёж сам до адреса не дойдёт. Выберите «Вручную» и передайте текст или выберите контакт.",
     "tr": "Tor olmadan çalıştığınız için ödeme adrese kendiliğinden ulaşmaz. “Elle” seçeneğiyle metni iletin ya da bir kişi seçin.",
     "zh": "您未使用 Tor，因此付款不会自动送达该地址。请选择“手动”并转交文本，或选择联系人。"
-  },
-  "You work without Tor. Payments go by contact or by text.": {
-    "de": "Sie arbeiten ohne Tor. Zahlungen gehen über Kontakte oder als Text.",
-    "es": "Trabajas sin Tor. Los pagos van por contacto o por texto.",
-    "fr": "Vous travaillez sans Tor. Les paiements passent par les contacts ou par texte.",
-    "ja": "Tor を使わずに利用中です。支払いは連絡先またはテキストで行います。",
-    "ko": "Tor 없이 사용 중입니다. 결제는 연락처나 텍스트로 합니다.",
-    "ru": "Вы работаете без Tor. Платежи идут через контакты или текстом.",
-    "tr": "Tor olmadan çalışıyorsunuz. Ödemeler kişiler üzerinden ya da metinle yapılır.",
-    "zh": "您未使用 Tor。付款通过联系人或文本进行。"
   },
   "Your invoice": {
     "de": "Ihre Rechnung",

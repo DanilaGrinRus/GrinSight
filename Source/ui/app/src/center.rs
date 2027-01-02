@@ -11,11 +11,11 @@ use slint::{ComponentHandle, Model};
 use std::cell::RefCell;
 use std::time::Instant;
 
-const SERVICES: [&str; 4] = ["Grin", "Tor", "GlauxMail", "Nostr"];
+const SERVICES: [&str; 6] = ["Grin", "Tor", "GlauxMail", "Nostr", "Board", "OrkoSwap"];
 const COLUMNS: usize = 60;
 
 /// The session of this window: when it began, by both clocks, four services and what was found out last.
-struct Watched { clock: Instant, since: u64, tracks: [Track; 4], facts: center::Facts }
+struct Watched { clock: Instant, since: u64, tracks: [Track; 6], facts: center::Facts }
 
 impl Watched {
     fn new() -> Self { Self { clock: crate::clock::now(), since: crate::live::unix_now(), tracks: Default::default(), facts: center::Facts::default() } }
@@ -123,9 +123,15 @@ pub(crate) fn observe(app: &App, facts: &Facts) {
         None => Seen::Unseen,
     };
     let tor = if !facts.answered { State::Unknown } else if facts.tor_off { State::Off } else { tor_process(&facts.onion) };
+    let market = app.global::<crate::ui::Marketplace>();
+    let service = |on: bool, phase: slint::SharedString, trouble: bool, works: bool| if !on { Seen::Off } else if works { Seen::Up } else if trouble { Seen::Down }
+        else if phase == "starting" { Seen::Checking } else { Seen::Unseen };
+    let health = app.global::<crate::ui::ModuleHealth>();
+    let board = service(market.get_board_enabled(), market.get_board_phase(), health.get_board_trouble(), health.get_board_read());
+    let exchange = service(market.get_exchange_enabled(), market.get_exchange_phase(), health.get_exchange_trouble(), health.get_exchange_read());
     WATCHED.with_borrow_mut(|w| {
         let now = crate::clock::now().saturating_duration_since(w.clock).as_secs();
-        for (track, state) in w.tracks.iter_mut().zip([nodes, seen(tor), seen(mail), seen(relays)]) { track.look(now, state); }
+        for (track, state) in w.tracks.iter_mut().zip([nodes, seen(tor), seen(mail), seen(relays), board, exchange]) { track.look(now, state); }
         w.facts = known;
     });
     center.set_address_off(known.address == State::Off);

@@ -3112,7 +3112,14 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
     check.set_available(true);
     check.set_uses_tor(true);
     check.set_route_profile(2);
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    lamps.set_nostr_configured("direct".into());
     market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    market.set_board_route("direct".into());
+    market.set_feed_state("ready".into());
     market.set_exchange_available(true);
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), ..Default::default() };
     let good = sync::Facts { answered: true, status_answered: true, chain: part("ready"), transport: part("ready"), onion: part("listening"),
@@ -3162,8 +3169,8 @@ fn review_center() -> Result<(), Box<dyn std::error::Error>> {
             can_replace: true, total_down: "738.3".into(), total_up: "23.4".into(), height_label: "4196870".into(), ..Default::default()
         }).collect()));
         check.set_center_open(true);
-        for (page, name) in [(At::Overview, "01-overview"), (At::Grin, "02-grin"), (At::Nodes, "03-nodes"), (At::Chain, "04-chain"), (At::Forks, "05-forks"), (At::Routes, "06-routes"),
-            (At::Delivery, "07-delivery"), (At::Profile, "08-profile"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"), (At::Journal, "11-journal"), (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report"), (At::Geography, "16-geography")] {
+        for (page, name) in [(At::Overview, "01-connection"), (At::Grin, "02-network"), (At::Chain, "04-chain"), (At::Forks, "05-forks"), (At::Tor, "09-tor"), (At::Nostr, "10-nostr"),
+            (At::Checks, "12-checks"), (At::Points, "13-points"), (At::Quality, "14-quality"), (At::Report, "15-report"), (At::Geography, "16-geography")] {
             center.invoke_go(page);
             shot(name)?;
         }

@@ -681,10 +681,12 @@ export component ChatPage inherits Rectangle {
             Btn { size: S; kind: tonal; text: @tr("Compare six words"); wrap-label: true; clicked => { root.compare(); } }
         }
         // two entries of one person: one press makes one conversation of them
-        if ContactRoutes.joinable(root.channel-index): HorizontalLayout {
+        if ContactRoutes.joinable(root.channel-index) || ContactRoutes.perhaps(root.channel-index) != "": HorizontalLayout {
             padding: 8px; padding-left: 14px; spacing: 8px;
             Text {
-                text: ContactRoutes.join-error != "" ? ContactRoutes.join-error : @tr("You have two entries for this person");
+                text: ContactRoutes.join-error != "" ? ContactRoutes.join-error
+                    : ContactRoutes.joinable(root.channel-index) ? @tr("You have two entries for this person")
+                    : @tr("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", ContactRoutes.perhaps(root.channel-index));
                 color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
             }
             VerticalLayout {

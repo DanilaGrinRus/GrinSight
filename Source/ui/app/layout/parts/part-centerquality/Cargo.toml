@@ -15,4 +15,5 @@ slint = { version = "=1.19.1", default-features = false, features = ["std", "com
 fly-ui-base = { path = "../base" }
 fly-ui-part-cellword = { path = "../part-cellword" }
 fly-ui-part-centertitle = { path = "../part-centertitle" }
+fly-ui-part-periodtab = { path = "../part-periodtab" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

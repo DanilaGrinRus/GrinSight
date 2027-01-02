@@ -22,7 +22,7 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
         ).into(),
         down: peer.down.into(),
         up: peer.up.into(),
-        delay: dash(peer.delay.map(|ms| format!("{ms} ms"))).into(),
+        delay: dash(peer.delay.map(|ms| fill(tr("{} ms", "{} мс"), &[&ms.to_string()]))).into(),
         height_label: dash(peer.height.map(|n| n.to_string())).into(),
         age: format!("{:02}:{:02}:{:02}", peer.age / 3600, peer.age / 60 % 60, peer.age % 60).into(),
         role: peer.role.into(),

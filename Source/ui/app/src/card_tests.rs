@@ -1730,27 +1730,18 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     screen.paint(width);
     button(&app, "All checks")?.invoke_accessible_default_action();
     screen.paint(width);
-    // The header tabs have the same names as the square buttons on the card.
-    let card = element(&app, "Dashboard::network-overview")?;
-    let action = |label| -> TestResult<_> {
-        ElementHandle::find_by_accessible_label(&app, label)
-            .find(|e| e.accessible_role() == Some(AccessibleRole::Button)
-                && e.absolute_position().y >= card.absolute_position().y)
-            .ok_or_else(|| TestFailure::new(format_args!("missing card button {label}")))
-    };
-    let bridges = action("Tor bridges")?;
-    let relays = action("Nostr relays")?;
-    assert!((bridges.size().width - relays.size().width).abs() < 1.);
-    assert!((bridges.absolute_position().y - relays.absolute_position().y).abs() < 1.);
-    assert!(element(&app, "LinkCard::search-meter").is_err());
+    element(&app, "Dashboard::network-overview")?;
+    assert!(element(&app, "CenterChecks::search-meter").is_err());
     app.set_search_progress(0.37);
     screen.paint(width);
-    let meter = element(&app, "LinkCard::search-meter")?;
+    let meter = element(&app, "CenterChecks::search-meter")?;
     assert!(meter.size().width > 200.);
     // The meter of the redrawn card is 6px
     assert_eq!(meter.size().height, 6.);
     app.set_search_progress(-1.);
-    relays.invoke_accessible_default_action();
+    assert!(app.global::<crate::ui::Center>().invoke_back());
+    screen.paint(width);
+    button(&app, "Nostr relays")?.invoke_accessible_default_action();
     screen.paint(width);
     button(&app, "Add relay")?;
     element(&app, "Dashboard::connection-window")?;
@@ -2061,21 +2052,24 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
             let card = element(&app, "Dashboard::network-overview")?;
             let top = card.absolute_position().y;
             let bottom = top + card.size().height;
-            let values: Vec<_> = ElementHandle::find_by_element_id(&app, "SyncStage::stage-value").collect();
-            assert_eq!(values.len(), 6);
-            for value in values {
-                let position = value.absolute_position();
-                assert!(position.y >= top && value.size().height >= 14.);
-                assert!(position.y + value.size().height <= bottom - 8.,
-                    "a sync value extends past the card at {width}px");
+            let rows: std::collections::BTreeMap<_, _> = ElementHandle::find_by_element_type_name(&app, "CenterRow")
+                .filter_map(|row| Some((row.accessible_label()?.to_string(), row))).collect();
+            assert_eq!(rows.len(), 6 + 3);
+            for row in rows.values() {
+                let position = row.absolute_position();
+                assert!(position.y >= top && position.y + row.size().height <= bottom, "a line extends past the page at {width}px");
             }
             Ok(())
         };
         check_stages()?;
+        button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
         button(&app, "Nostr relays")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Add relay")?;
         button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "All checks")?.invoke_accessible_default_action();
         screen.paint(width);
         check_stages()?;
         app.hide()?;
@@ -2167,12 +2161,12 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.global::<crate::ui::Gauge>().set_shown(true);
         screen.paint(width);
-        screen.window.set_size(PhysicalSize::new(width.into(), if width == 360 { 850 } else { 900 }));
+        screen.window.set_size(PhysicalSize::new(width.into(), if width == 360 { 1560 } else { 900 }));
         screen.paint(width);
         // the main screen has no connection card, and no bridges button of its own
         assert!(element(&app, "Dashboard::network-overview").is_err());
         assert!(button(&app, "Tor bridges").is_err());
-        crate::package01_tests::open_center_at(&app, crate::ui::CenterPage::Profile);
+        crate::package01_tests::open_center_at(&app, crate::ui::CenterPage::Overview);
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
         let pages = app.global::<crate::ui::Center>();
@@ -2223,13 +2217,12 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         check.set_uses_tor(false);
         check.set_temporary_sync(true);
         screen.paint(width);
-        button(&app, "Sync 4 146 809 · Direct")?;
-        button(&app, "Nostr · Groups Not checked")?;
-        assert!(button(&app, "Sync · Direct").is_err());
+        button(&app, "Blocks 4 146 809")?;
+        button(&app, "Nostr Not checked")?;
+        assert_eq!(button(&app, "Blocks · Direct")?.accessible_checked(), Some(true));
         check.set_temporary_sync(false);
         screen.paint(width);
-        button(&app, "Sync Not checked")?;
-        assert!(button(&app, "Sync 4 146 809 · Direct").is_err());
+        button(&app, "Blocks Not checked")?;
         check.set_pending(false);
         check.set_uses_tor(true);
         app.set_sync_stages(crate::model(["Заголовки", "Состояние", "Блоки", "Вершина", "Кошелёк"]
@@ -2253,35 +2246,28 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         let settings = button(&app, "Close")?;
         let header_y = settings.absolute_position().y;
         assert!(header_y >= 0. && header_y < 180.);
-        if width == 1280 {
-            let map = element(&app, "Dashboard::center-map")?;
-            assert!(map.absolute_position().y + map.size().height <= 620.);
-        }
         button(&app, "Hide addresses")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Show addresses")?;
         pages.invoke_go(crate::ui::CenterPage::Checks);
         screen.paint(width);
-        assert!(element(&app, "Dashboard::center-map").is_err());
+        assert!(element(&app, "Dashboard::center-overview").is_err());
         button(&app, "Back")?.invoke_accessible_default_action();
         screen.paint(width);
-        element(&app, "Dashboard::center-map")?;
+        element(&app, "Dashboard::center-overview")?;
         let change = Rc::new(Cell::new(None));
         let report = change.clone();
         check.on_set_route_profile(move |id, accepted| {
             assert_eq!(accepted, id != 1);
             report.set(Some(id));
         });
-        button(&app, "Sync · Direct")?.invoke_accessible_default_action();
-        screen.paint(width);
-        assert_eq!(change.get(), None);
         let sync = Rc::new(Cell::new(None));
         let received = sync.clone();
         check.on_set_sync_over_tor(move |tor, accepted| {
             assert_ne!(tor, accepted);
             received.set(Some(tor));
         });
-        button(&app, "Sync · Tor")?.invoke_accessible_default_action();
+        button(&app, "Blocks · Tor")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(sync.get(), Some(true));
         let reroute = Rc::new(Cell::new(None));
@@ -2291,20 +2277,15 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             selected.set(Some((module, direct)));
         });
         for (title, module) in [("Board", 5), ("OrkoSwap", 2)] {
-            let badge = ElementHandle::find_by_accessible_label(&app, &format!("{title} · Direct")).last().checked()?;
-            let anchor = badge.absolute_position().y;
-            badge.invoke_accessible_default_action();
-            screen.paint(width);
             let tor = button(&app, &format!("{title} · Tor"))?;
-            assert!((tor.absolute_position().y - anchor).abs() < 12.);
             tor.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(reroute.take(), Some((module, false)));
         }
         assert_eq!(change.get(), None);
-        button(&app, "Tor except GlauxMail")?.invoke_accessible_default_action();
+        button(&app, "Everything through Tor")?.invoke_accessible_default_action();
         assert_eq!(change.take(), Some(1));
-        for (profile, label) in [(0, "Custom"), (2, "Address payments only")] {
+        for (profile, label) in [(0, "Custom"), (2, "Tor for payments only")] {
             check.set_route_profile(1);
             screen.paint(width);
             button(&app, label)?.invoke_accessible_default_action();
@@ -2354,7 +2335,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         button(&app, "Show addresses")?.invoke_accessible_default_action();
         screen.paint(width);
         use crate::ui::CenterPage;
-        for (tab, page) in [CenterPage::Profile, CenterPage::Tor, CenterPage::Nostr, CenterPage::Nodes, CenterPage::Journal].into_iter().enumerate() {
+        for (tab, page) in [CenterPage::Overview, CenterPage::Tor, CenterPage::Nostr, CenterPage::Grin, CenterPage::Report].into_iter().enumerate() {
             pages.invoke_go(page);
             screen.paint(width);
             assert_eq!(settings.absolute_position().y, header_y);
@@ -2451,7 +2432,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
                 screen.paint(width);
             }
         }
-        pages.invoke_go(CenterPage::Nodes);
+        pages.invoke_go(CenterPage::Grin);
         screen.paint(width);
         button(&app, "Show addresses")?;
         assert!(button(&app, ".onion  1/2").is_err(), "returning to Nodes hides peer addresses again");

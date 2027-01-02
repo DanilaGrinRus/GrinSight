@@ -1,3 +1,4 @@
+import { ModuleHealth } from "bear-center.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Device, Theme, Money } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys, CountBadge } from "parts.slint";
@@ -228,7 +229,7 @@ export component BookList inherits VerticalLayout {
                     book-ask := IconBtn { sign: Icons.retry; says: @tr("Ask the relays again"); enabled: !People.asking; clicked => { People.ask(); } }
                 }
             }
-            if root.board-on && People.found.length == 0: Muted { text: @tr("No one on the board yet."); wrap: word-wrap; }
+            if root.board-on && People.found.length == 0: Muted { text: ModuleHealth.board-trouble ? ModuleHealth.board : ModuleHealth.board-read && !People.asking ? @tr("No one on the board yet.") : @tr("Looking for people…"); wrap: word-wrap; }
             for p in People.found: FoundRow { who: p; show: People.matches(p, root.query); }
             if People.found.length > 0: Muted {
                 text: @tr("“Add” gives them your contact, privately. Nobody checks who stands behind a name: talk first, pay later.");

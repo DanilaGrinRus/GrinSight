@@ -4,33 +4,35 @@ import SwiftUI
 // What the network center draws. No amount of money comes here: only counts of
 // nodes, seconds between blocks and places on the outline of the land.
 
-/// The bear in the hood, and a line from it to each of the three branches.
-struct CenterScene: View {
-    let states: [Center.State]
+/// The bear in the hood. It is drawn in yellow alone; on a light ground the
+/// same lines are in the ink of the text.
+struct CenterBear: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ZStack(alignment: .top) {
-            ForEach(Array(states.enumerated()), id: \.offset) { index, state in Branch(index: index, of: states.count).stroke(state.ink, lineWidth: 1.8) }
-            // it is drawn in yellow alone; on a light ground the same lines are in the ink of the text
-            Platform.hood.renderingMode(palette.isLight ? .template : .original).resizable().scaledToFit().frame(height: 116).padding(.top, 4).foregroundStyle(Paint.text)
-        }
-        .frame(height: 158)
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
+        Platform.hood.renderingMode(palette.isLight ? .template : .original).resizable().scaledToFit().frame(height: 112).foregroundStyle(Paint.text).accessibilityHidden(true)
     }
+}
 
-    private struct Branch: Shape {
-        let index: Int
-        let of: Int
+/// How a service did over the chosen period, as one thin line.
+struct QualityStrip: View {
+    let cells: [Center.Quality.Cell]
+    var height: CGFloat = 8
 
-        func path(in box: CGRect) -> Path {
-            let side = CGFloat(index) - CGFloat(of - 1) / 2
-            let end = box.minX + box.width * (CGFloat(index) * 2 + 1) / CGFloat(of * 2)
-            var path = Path()
-            path.move(to: CGPoint(x: box.midX + side * 24, y: box.minY + 124))
-            path.addCurve(to: CGPoint(x: end, y: box.maxY), control1: CGPoint(x: box.midX + side * 30, y: box.minY + 144), control2: CGPoint(x: end, y: box.minY + 130))
-            return path
+    var body: some View {
+        HStack(spacing: 0) { ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in cell.ink } }
+            .frame(height: height).clipShape(RoundedRectangle(cornerRadius: height / 4 + 2)).accessibilityHidden(true)
+    }
+}
+
+extension Center.Quality.Cell {
+    @MainActor @ViewBuilder var ink: some View {
+        switch self {
+        case .up: Rectangle().fill(Paint.ok)
+        case .down: Rectangle().fill(Paint.warn)
+        case .checking: Rectangle().fill(Paint.accent.opacity(0.55))
+        case .off: Rectangle().fill(Paint.muted.opacity(0.45))
+        case .unseen: Rectangle().fill(Paint.line)
         }
     }
 }

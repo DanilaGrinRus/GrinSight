@@ -14,7 +14,7 @@ test = false
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
 fly-ui-part-bearhead = { path = "../part-bearhead" }
-fly-ui-part-linkcard = { path = "../part-linkcard" }
+fly-ui-part-operationglyph = { path = "../part-operationglyph" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-snowscene = { path = "../part-snowscene" }
 fly-ui-part-textbox = { path = "../part-textbox" }

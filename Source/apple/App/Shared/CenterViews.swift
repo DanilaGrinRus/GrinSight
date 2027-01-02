@@ -3,41 +3,36 @@ import SwiftUI
 
 private extension View {
     /// A form as wide as the other pages. The ground is the one of the window, drawn once.
-    func centerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden).frame(maxWidth: 640).frame(maxWidth: .infinity) }
+    func centerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden).frame(maxWidth: 760).frame(maxWidth: .infinity) }
 }
 
-/// The pages of the network center. Four of them are its sections.
+/// The pages of the network center. Two of them are its sections.
 enum CenterPage: String, CaseIterable, Identifiable {
-    case overview, grin, routes, journal, nodes, chain, forks, geography, profile, tor, relays, delivery, quality, report
+    case overview, checks, tor, relays, quality, network, chain, forks, geography, nodes, report
     var id: Self { self }
 
-    static let sections: [CenterPage] = [.overview, .grin, .routes, .journal]
+    static let sections: [CenterPage] = [.overview, .network]
 
     /// The section a page belongs to.
     var section: CenterPage {
         switch self {
-        case .overview: return .overview
-        case .grin, .nodes, .chain, .forks, .geography: return .grin
-        case .routes, .profile, .tor, .relays, .delivery: return .routes
-        case .journal, .quality, .report: return .journal
+        case .overview, .checks, .tor, .relays, .quality: return .overview
+        case .network, .chain, .forks, .geography, .nodes, .report: return .network
         }
     }
 
     @MainActor var title: String {
         switch self {
-        case .overview: return L("Overview")
-        case .grin: return L("Grin network")
-        case .routes: return L("Routes")
-        case .journal: return L("Journal")
-        case .nodes: return L("Own nodes")
+        case .overview: return L("Connection")
+        case .checks: return L("All checks")
+        case .tor: return L("Tor and bridges")
+        case .relays: return L("Nostr relays")
+        case .quality: return L("Quality of the connection")
+        case .network: return L("Network and journal")
         case .chain: return L("Blockchain")
         case .forks: return L("Changes of branch")
         case .geography: return L("Geography of the nodes")
-        case .profile: return L("Connection profile")
-        case .tor: return L("Tor and bridges")
-        case .relays: return L("Nostr relays")
-        case .delivery: return L("What works now")
-        case .quality: return L("Quality of the connection")
+        case .nodes: return L("Own nodes")
         case .report: return L("Report without personal data")
         }
     }
@@ -45,12 +40,9 @@ enum CenterPage: String, CaseIterable, Identifiable {
     /// What the page is about, under its title.
     @MainActor var about: String {
         switch self {
-        case .grin: return L("What the wallet has seen in this session")
-        case .routes: return L("Services work independently of each other.")
+        case .checks: return L("A way that is ready here does not prove that the other person has the message.")
         case .forks: return L("Sometimes two blocks are found at once, and the chain goes on along the heavier branch. This is called a reorganisation.")
         case .geography: return L("The country an address is registered in. It is looked up on this device, and no address is sent anywhere.")
-        case .profile: return L("What goes through Tor and what goes directly")
-        case .delivery: return L("A way that is ready here does not prove that the other person has the message.")
         case .quality: return L("Since the wallet was opened. Nothing is asked of the network for it.")
         case .report: return L("No addresses, names, amounts or messages. It is sent nowhere by itself.")
         default: return ""
@@ -127,14 +119,13 @@ struct CenterView: View {
             head(page)
             switch page {
             case .nodes: Form { Section { NodesView() } }.centerForm()
-            case .profile: CenterProfile()
             case .tor: CenterTor()
             case .relays: Form { Section { RelaysView() } }.centerForm()
             default:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { inner(page) }
                         .padding(.horizontal, 24).padding(.bottom, 24)
-                        .frame(maxWidth: 640, alignment: .leading)
+                        .frame(maxWidth: 760, alignment: .leading)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -168,23 +159,21 @@ struct CenterView: View {
         }
         .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
         // measured at no width a text is as high as it has words, and the page would grow out of the window
-        .frame(minWidth: 420, maxWidth: 640, alignment: .leading)
+        .frame(minWidth: 420, maxWidth: 760, alignment: .leading)
         .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private func inner(_ page: CenterPage) -> some View {
         switch page {
         case .overview: CenterOverview(watch: watch)
-        case .grin: CenterGrin(watch: watch)
+        case .network: CenterNetwork(watch: watch)
         case .chain: CenterChain(watch: watch)
         case .forks: CenterForks(forks: watch?.forks, isRead: watch != nil)
         case .geography: CenterGeography(places: watch?.places, isRead: watch != nil)
-        case .routes: CenterRoutes()
-        case .delivery: CenterDelivery()
-        case .journal: CenterJournal()
+        case .checks: CenterChecks()
         case .quality: CenterQuality()
         case .report: CenterReport()
-        case .nodes, .profile, .tor, .relays: EmptyView()
+        case .nodes, .tor, .relays: EmptyView()
         }
     }
 }
@@ -234,77 +223,53 @@ private struct CenterRow: View {
 private struct CenterOverview: View {
     @Environment(Session.self) private var session
     let watch: ChainWatch?
+    @State private var period: UInt64? = 900
 
     var body: some View {
         let center = session.center
-        VStack(spacing: 6) {
-            Text(Say.headline(center)).font(.title.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            Text(Say.hint(center)).foregroundStyle(Paint.muted).multilineTextAlignment(.center)
+        let troubles = session.troubles.active
+        HStack(spacing: 18) {
+            CenterBear()
+            VStack(alignment: .leading, spacing: 5) {
+                Text(Say.headline(center)).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text(Say.hint(center)).foregroundStyle(Paint.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            CenterAct()
         }
-        .frame(maxWidth: .infinity)
-        .fixedSize(horizontal: false, vertical: true)
-        if center.tone == .trouble { CenterCells() }
         if showsCheck { TorCheckView() }
-        VStack(spacing: 0) {
-            CenterScene(states: [center.grin, center.contacts, center.tor])
-            HStack(alignment: .top, spacing: 4) {
-                branch("Grin", center.nodes.map { L("Nodes: {}", String($0)) } ?? L("No data"), center.grin) { session.sheet = .peers }
-                branch(L("Messages to people"), center.mail == .ready ? "GlauxMail" : center.relays == .ready ? "Nostr" : Say.state(center.contacts), center.contacts) {
-                    session.centerPage = .delivery
-                }
-                branch("Tor", Say.state(center.tor), center.tor) { session.centerPage = .tor }
+        ServiceLines(period: period) { if let page = $0 { session.centerPage = page } }
+        Hint(L("Slatepack by hand") + " · " + L("Always") + ". " + L("Copy the text and send it in any messenger"))
+        HStack {
+            Hint(L("Quality over"))
+            Picker(L("Quality over"), selection: $period) {
+                Text(L("15 minutes")).tag(UInt64?.some(900))
+                Text(L("1 hour")).tag(UInt64?.some(3600))
+                Text(L("This session")).tag(UInt64?.none)
             }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
-        Rows {
-            CenterRow(symbol: "link", title: L("Blockchain"), note: center.checked.map { L("Height {}", spaced($0)) } ?? "",
-                      value: center.grin == .ready ? L("Checked") : center.grin == .failed ? L("Out of date") : center.grin == .unknown ? L("No data") : L("Checking…"),
-                      ink: center.grin.ink) { session.centerPage = .chain }
-            CenterRow(symbol: "waveform.path.ecg", title: L("Connections"), note: watch?.median == nil ? "" : L("Median response of the nodes"),
-                      value: watch?.median.map { L("{} ms", String($0)) } ?? center.nodes.map { L("Nodes: {}", String($0)) } ?? L("No data"),
-                      ink: center.grin == .failed ? .warn : .text) { session.sheet = .peers }
-            CenterRow(symbol: "paperplane", title: L("Delivery"), note: L("Contacts, your address and Slatepack"), value: Say.state(center.contacts), ink: center.contacts.ink, last: true) {
-                session.centerPage = .delivery
-            }
+        HStack {
+            Button(L("Tor bridges")) { session.centerPage = .tor }
+            Button(L("Nostr relays")) { session.centerPage = .relays }
+            Button(L("All checks")) { session.centerPage = .checks }
+            if troubles > 0 { Button(L("Problems") + " · " + String(troubles)) { session.sheet = .troubles } }
         }
-        if center.tone != .trouble { CenterCells() }
     }
 
-    /// A search that goes on or came to nothing; one that found its way is said by the branch.
+    /// A search that goes on or came to nothing; one that found its way is said by the line.
     private var showsCheck: Bool {
         if case .failed = session.tor.state { return true }
         return session.tor.isRunning
     }
-
-    private func branch(_ title: String, _ value: String, _ state: Center.State, _ act: @escaping @MainActor () -> Void) -> some View {
-        Button(action: act) {
-            VStack(spacing: 3) {
-                Circle().fill(state.ink).frame(width: 8, height: 8).padding(5).background(state.ink.opacity(0.22), in: Circle())
-                Text(title).font(.callout.weight(.semibold))
-                Text(value).font(.callout).foregroundStyle(state.ink)
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title + ": " + value)
-    }
 }
 
-/// What can be done here: the one action that helps now is lit, the others stand beside it.
-private struct CenterCells: View {
+/// The one action that helps now.
+private struct CenterAct: View {
     @Environment(Session.self) private var session
 
-    var body: some View {
-        let troubles = Int(clamping: session.troubles.active)
-        HStack(spacing: HiveCell.gap) {
-            HiveCell(text: word.0, sign: word.1, main: true) { act() }.disabled(session.tor.isRunning)
-            HiveCell(text: L("All checks"), sign: .pulse, second: true) { session.centerPage = .delivery }
-            if troubles > 0 { HiveCell(text: L("Problems"), sign: .caution, count: troubles) { session.sheet = .troubles } }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
-    }
+    var body: some View { HiveCell(text: word.0, sign: word.1, main: true) { act() }.disabled(session.tor.isRunning) }
 
     /// Without Tor there is no way to look for: the nodes are looked at instead.
     private var canCheck: Bool { session.connection?.isDirect == false && session.connection?.isPending == false && !session.tor.options.ways.isEmpty }
@@ -316,9 +281,8 @@ private struct CenterCells: View {
         case .nodes: return (L("Nodes"), .nodes)
         case .chain: return (L("Blockchain"), .chain)
         case .tor: return (L("Fix Tor"), .shield)
-        case .delivery: return (L("Delivery"), .send)
+        case .delivery, .check: return canCheck ? (L("Check"), .retry) : (L("All checks"), .pulse)
         case .words: return (L("Your words"), .words)
-        case .check: return canCheck ? (L("Check"), .retry) : (L("Nodes"), .nodes)
         }
     }
 
@@ -328,35 +292,46 @@ private struct CenterCells: View {
         case .nodes: session.sheet = .peers
         case .chain: session.centerPage = .chain
         case .tor: session.centerPage = .tor
-        case .delivery: session.centerPage = .delivery
         case .words: session.sheet = .receive
-        case .check: if canCheck { session.tor.check(setup: false) } else { session.sheet = .peers }
+        case .delivery, .check: if canCheck { session.tor.check(setup: false) } else { session.centerPage = .checks }
         }
     }
 }
 
-// ----- the Grin network
+// ----- the network and its journal
 
-private struct CenterGrin: View {
+private struct CenterNetwork: View {
     @Environment(Session.self) private var session
     let watch: ChainWatch?
     @State private var error = ""
 
     var body: some View {
         let center = session.center
+        let moves = session.troubles.moves
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            tile(center.checked.map(spaced), L("Checked block")) { session.centerPage = .chain }
+            tile(center.nodes.map { String($0) + (watch?.median.map { " · " + L("{} ms", String($0)) } ?? "") }, L("Nodes and their response")) { session.sheet = .peers }
+            tile(watch?.pace.map { Say.lasted($0.usual) }, L("Time between blocks")) { session.centerPage = .chain }
+            tile(watch?.forks.map { String($0.total) }, L("Changes of branch"), alert: center.touched == .lost) { session.centerPage = .forks }
+            tile("GSZKR", L("Checkpoints of the chain")) { session.sheet = .points }
+            tile(watch?.places.map { String($0.rows.count) }, L("Countries of the nodes")) { session.centerPage = .geography }
+        }
         Rows {
             CenterRow(symbol: "server.rack", title: L("Nodes"), note: L("Speed, work and replacement"), value: center.nodes.map { String($0) } ?? L("No data"), ink: center.grin == .failed ? .warn : .text) {
                 session.sheet = .peers
             }
-            CenterRow(symbol: "link", title: L("Blockchain"), note: L("Checked height and what the nodes name"), value: center.checked.map(spaced) ?? L("No data")) { session.centerPage = .chain }
-            CenterRow(symbol: "arrow.triangle.branch", title: L("Changes of branch"), note: L("Reorganisations seen in this session"), value: watch?.forks.map { String($0.total) } ?? L("No data")) {
-                session.centerPage = .forks
+            CenterRow(symbol: "externaldrive.connected.to.line.below", title: L("Own nodes")) { session.centerPage = .nodes }
+            CenterRow(symbol: "waveform.path.ecg", title: L("Quality of the connection"), note: L("Breaks and how long they lasted")) { session.centerPage = .quality }
+            CenterRow(symbol: "doc.text", title: L("Report without personal data"), note: L("Look at it, copy or save it"), last: true) { session.centerPage = .report }
+        }
+        Text(L("Last events")).font(.headline)
+        if moves.isEmpty { Hint(L("No events")) } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(moves.enumerated()), id: \.offset) { _, move in
+                    Line(Words.date(move.at, time: true) + " · " + Say.part(move.part), Say.tone(move.tone) + (move.detail.isEmpty ? "" : " · " + move.detail))
+                }
             }
-            CenterRow(symbol: "globe", title: L("Geography"), note: L("Found on this device, no address is sent"), value: watch?.places.map { String($0.rows.count) } ?? L("No data")) {
-                session.centerPage = .geography
-            }
-            CenterRow(symbol: "square.stack.3d.up", title: L("GSZKR checkpoints"), note: L("Proof of the chain, receiving and sharing"), value: "GSZKR") { session.sheet = .points }
-            CenterRow(symbol: "externaldrive.connected.to.line.below", title: L("Own nodes"), last: true) { session.centerPage = .nodes }
+            .panelled()
         }
         VStack(alignment: .leading, spacing: 8) {
             Text(L("Search for old money")).font(.headline)
@@ -372,6 +347,22 @@ private struct CenterGrin: View {
             ErrorLine(text: error)
         }
         .panelled()
+    }
+
+    /// A number worth knowing, and where it is told in full.
+    private func tile(_ value: String?, _ about: String, alert: Bool = false, _ act: @escaping @MainActor () -> Void) -> some View {
+        Button(action: act) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(value ?? "—").font(.title3.bold()).foregroundStyle(alert ? Paint.warn : Paint.text).lineLimit(1).minimumScaleFactor(0.7)
+                Text(about).font(.callout).foregroundStyle(Paint.muted).lineLimit(2, reservesSpace: false)
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .carded()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(about + ": " + (value ?? L("No data")))
     }
 }
 
@@ -518,36 +509,19 @@ private struct CenterGeography: View {
     }
 }
 
-// ----- the routes
+// ----- the checks
 
-private struct CenterRoutes: View {
-    @Environment(Session.self) private var session
-
-    var body: some View {
-        let center = session.center
-        Rows {
-            CenterRow(symbol: "arrow.triangle.swap", title: L("Connection profile"), note: L("What goes through Tor and what goes directly"), value: profile) { session.centerPage = .profile }
-            CenterRow(symbol: "shield", title: L("Tor and bridges"), note: L("Payments to an address"), value: Say.state(center.tor), ink: center.tor.ink) { session.centerPage = .tor }
-            CenterRow(symbol: "paperplane", title: "GlauxMail", note: L("The main way to contacts"), value: Say.state(center.mail), ink: center.mail.ink) { session.sheet = .mail(nil) }
-            CenterRow(symbol: "dot.radiowaves.left.and.right", title: L("Nostr relays"), note: L("The spare way to contacts"), value: Say.state(center.relays), ink: center.relays.ink) { session.centerPage = .relays }
-            CenterRow(symbol: "waveform.path.ecg", title: L("What works now"), note: L("Contacts, address, Slatepack and publishing"), last: true) { session.centerPage = .delivery }
-        }
-    }
-
-    private var profile: String {
-        guard let connection = session.connection, !connection.isPending else { return L("Not checked") }
-        if connection.isDirect { return L("Without Tor") }
-        return connection.profile == 1 ? L("Tor except GlauxMail") : connection.profile == 2 ? L("Address payments only") : L("Custom")
-    }
-}
-
-private struct CenterDelivery: View {
+private struct CenterChecks: View {
     @Environment(Session.self) private var session
 
     var body: some View {
         let center = session.center
         let wordsFirst = center.address == .ready && center.wordsFirst
+        if let connection = session.connection, !connection.isPending { Hint(Say.way(connection)) }
         Rows {
+            CenterRow(symbol: "link", title: L("Blockchain"), note: center.checked.map { L("Height {}", spaced($0)) } ?? "",
+                      value: center.grin == .ready ? L("Checked") : center.grin == .failed ? L("Out of date") : center.grin == .unknown ? L("No data") : L("Checking…"),
+                      ink: center.grin.ink) { session.centerPage = .chain }
             CenterRow(symbol: "paperplane", title: "GlauxMail", note: L("The main way to contacts"), value: Say.state(center.mail), ink: center.mail.ink) { session.sheet = .mail(nil) }
             CenterRow(symbol: "dot.radiowaves.left.and.right", title: "Nostr", note: L("The spare way to contacts"), value: Say.state(center.relays), ink: center.relays.ink) { session.centerPage = .relays }
             CenterRow(symbol: "shield", title: L("Your address"), note: L("Payments arrive through Tor"), value: wordsFirst ? L("First write down your words") : Say.state(center.address),
@@ -581,58 +555,6 @@ private struct CenterFaults: View {
     }
 }
 
-/// What goes through Tor: one choice for everything, then each part by itself.
-private struct CenterProfile: View {
-    @Environment(Session.self) private var session
-    @State private var error = ""
-    @State private var asking: Wallet.Route?
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent(L("Now"), value: session.connection.map { Say.way($0) } ?? L("state unknown"))
-                if let connection = session.connection {
-                    if connection.isPending {
-                        button(L("Tor for payments"), .torForPayments)
-                        button(L("Work without Tor"), .direct)
-                    } else if connection.isDirect {
-                        Hint(L("You work without Tor. Payments go by contact or by text."))
-                        button(L("Tor for payments"), .torForPayments)
-                    } else {
-                        if connection.profile != 1 { button(L("everything through Tor"), .everythingOverTor) }
-                        if connection.profile != 2 { button(L("Tor for payments, the rest directly"), .torForPayments) }
-                        button(L("Work without Tor"), .direct)
-                    }
-                }
-                if let asking { question(asking) }
-                ErrorLine(text: error)
-            }
-            if let connection = session.connection, !connection.isPending { Section(L("Each part by itself")) { RoutesView(connection: connection) } }
-        }
-        .centerForm()
-    }
-
-    @ViewBuilder private func question(_ route: Wallet.Route) -> some View {
-        Hint(route == .direct
-            ? L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.") + " " + Say.servicesToo
-            : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor.") + " " + Say.servicesToo)
-        HStack {
-            WorkButton(L("Confirm the choice")) {
-                error = await session.choose(route) ?? ""
-                asking = nil
-            }
-            Button(L("Back")) { asking = nil }
-        }
-    }
-
-    private func button(_ title: String, _ route: Wallet.Route) -> some View {
-        Button(title) {
-            // going over Tor more than before needs no second word
-            if route == .everythingOverTor { Task { error = await session.choose(route) ?? "" } } else { asking = route }
-        }
-    }
-}
-
 private struct CenterTor: View {
     @Environment(Session.self) private var session
 
@@ -660,28 +582,6 @@ private struct CenterTor: View {
 }
 
 // ----- the journal
-
-private struct CenterJournal: View {
-    @Environment(Session.self) private var session
-
-    var body: some View {
-        let moves = session.troubles.moves
-        Rows {
-            CenterRow(symbol: "waveform.path.ecg", title: L("Quality of the connection"), note: L("Breaks and how long they lasted")) { session.centerPage = .quality }
-            CenterRow(symbol: "exclamationmark.triangle", title: L("Problems"), value: session.troubles.active > 0 ? String(session.troubles.active) : "", ink: .warn) { session.sheet = .troubles }
-            CenterRow(symbol: "doc.text", title: L("Report without personal data"), note: L("Look at it, copy or save it"), last: true) { session.centerPage = .report }
-        }
-        Text(L("Last events")).font(.headline)
-        if moves.isEmpty { Hint(L("No events")) } else {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(moves.enumerated()), id: \.offset) { _, move in
-                    Line(Words.date(move.at, time: true) + " · " + Say.part(move.part), Say.tone(move.tone) + (move.detail.isEmpty ? "" : " · " + move.detail))
-                }
-            }
-            .panelled()
-        }
-    }
-}
 
 /// The journal says what happened; this says how long it lasted.
 private struct CenterQuality: View {
@@ -723,12 +623,11 @@ private struct CenterQuality: View {
         let breaks = row.breaks == 0 ? L("No breaks") : L("Breaks: {}", String(row.breaks))
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(row.name).fontWeight(.semibold)
+                Text(row.name == "Board" ? L("Board") : row.name).fontWeight(.semibold)
                 Spacer()
                 Text(row.broken ? L("No connection") : row.ago == nil ? L("No answer yet") : breaks).font(.callout.weight(.semibold)).foregroundStyle(row.broken ? Paint.warn : Paint.text)
             }
-            HStack(spacing: 0) { ForEach(Array(row.cells.enumerated()), id: \.offset) { _, cell in ink(cell) } }
-                .frame(height: 22).clipShape(RoundedRectangle(cornerRadius: 5)).accessibilityHidden(true)
+            QualityStrip(cells: row.cells, height: 22)
             Hint(words(row))
         }
         .accessibilityElement(children: .combine)
@@ -743,20 +642,11 @@ private struct CenterQuality: View {
 
     private func key(_ cell: Center.Quality.Cell, _ word: String) -> some View {
         HStack(spacing: 6) {
-            ink(cell).frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityHidden(true)
+            cell.ink.frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityHidden(true)
             Text(word).font(.callout).foregroundStyle(Paint.muted)
         }
     }
 
-    @ViewBuilder private func ink(_ cell: Center.Quality.Cell) -> some View {
-        switch cell {
-        case .up: Rectangle().fill(Paint.ok)
-        case .down: Rectangle().fill(Paint.warn)
-        case .checking: Rectangle().fill(Paint.accent.opacity(0.55))
-        case .off: Rectangle().fill(Paint.muted.opacity(0.45))
-        case .unseen: Rectangle().fill(Paint.line)
-        }
-    }
 }
 
 private struct CenterReport: View {

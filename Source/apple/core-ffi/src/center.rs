@@ -10,11 +10,11 @@ use fly_ui_rules::{countries, peers, trouble};
 use serde_json::{json, Map, Value};
 use std::sync::Mutex;
 
-const SERVICES: [&str; 4] = ["Grin", "Tor", "GlauxMail", "Nostr"];
+const SERVICES: [&str; 6] = ["Grin", "Tor", "GlauxMail", "Nostr", "Board", "OrkoSwap"];
 const COLUMNS: usize = 60;
 
 #[derive(Default)]
-struct Memory { began: Option<u64>, tracks: [Track; 4], payments: Payments, changes: Vec<Change>, lost: Vec<Value>, seen: Value, nodes: Value }
+struct Memory { began: Option<u64>, tracks: [Track; 6], payments: Payments, changes: Vec<Change>, lost: Vec<Value>, seen: Value, nodes: Value }
 
 static MEMORY: Mutex<Option<Memory>> = Mutex::new(None);
 
@@ -112,6 +112,21 @@ fn relays(args: &Value) -> State {
     }
 }
 
+/// The board or the exchange, by its own status. Nothing: this copy has none.
+fn market(args: &Value, name: &str) -> Option<State> {
+    let said = args.get("services")?.get(name).filter(|said| said.is_object())?;
+    if said.get("available").and_then(Value::as_bool) == Some(false) { return None; }
+    if !is(said, "/enabled") { return Some(State::Off); }
+    Some(match word(said, "/phase").as_str() {
+        // a relay of the board was asked and has not answered yet
+        "ready" if said.get("feed_read").and_then(Value::as_bool) == Some(false) => State::Checking,
+        "ready" => State::Ready,
+        "starting" => State::Checking,
+        "unavailable" | "down" | "failed" => State::Failed,
+        _ => State::Unknown,
+    })
+}
+
 /// Where a line of the history stands, by the code of its state.
 fn standing(row: &Value) -> Option<Standing> {
     if matches!(row.get("kind").and_then(Value::as_str), Some("past" | "elsewhere")) { return None; }
@@ -143,6 +158,7 @@ impl Memory {
         let unix = count(args, "/now").ok_or("bad_call")?;
         let (process, address) = tor(args);
         let (mail, relays) = (mail(args), relays(args));
+        let (board, exchange) = (market(args, "board"), market(args, "exchange"));
         // the whole list, those the owner has hidden too: a hidden payment has not vanished
         if let Some(history) = args.get("history").filter(|history| history.is_object()) {
             let view = crate::view::history(&json!({ "history": history, "now": unix, "catching_up": is(args, "/catching_up") }))?;
@@ -166,7 +182,7 @@ impl Memory {
             Some(_) => Seen::Checking,
             None => Seen::Unseen,
         };
-        for (track, state) in self.tracks.iter_mut().zip([nodes, seen(process), seen(mail), seen(relays)]) { track.look(now, state); }
+        for (track, state) in self.tracks.iter_mut().zip([nodes, seen(process), seen(mail), seen(relays), seen(board.unwrap_or(State::Unknown)), seen(exchange.unwrap_or(State::Unknown))]) { track.look(now, state); }
         let touched = match self.payments.touched(&self.changes) {
             Touched::Lost => "lost",
             _ if facts.chain != Chain::Ready => "checking",
@@ -188,6 +204,7 @@ impl Memory {
             "tone": match said.tone { Tone::Good => "good", Tone::Quiet => "quiet", Tone::Trouble => "trouble" },
             "grin": match facts.chain { Chain::Ready => "ready", Chain::NoNodes => "failed", Chain::Unknown => "unknown", _ => "checking" },
             "tor": code(process), "address": code(address), "publish": code(facts.publish), "mail": code(mail), "relays": code(relays),
+            "board": board.map(code), "exchange": exchange.map(code), "mail_route": word(args, "/services/mail/route"),
             "contacts": code(center::contacts(mail, relays)), "words_first": facts.words_first,
             "checked": standing.selected, "wallet": standing.wallet, "nodes": peers.and_then(|peers| count(peers, "/connected")),
             "touched": touched, "lost": self.lost, "testnet": testnet,
@@ -365,6 +382,18 @@ mod tests {
     }
 
     #[test]
+    fn the_board_and_the_exchange_are_said_by_their_own_status() {
+        let of = |said: Value| market(&json!({ "services": { "board": said } }), "board").map(code);
+        assert_eq!(of(Value::Null), None);
+        assert_eq!(of(json!({ "available": false, "enabled": true })), None);
+        assert_eq!(of(json!({ "available": true, "enabled": false, "phase": "off" })), Some("off"));
+        assert_eq!(of(json!({ "available": true, "enabled": true, "phase": "ready", "feed_read": false })), Some("checking"));
+        assert_eq!(of(json!({ "available": true, "enabled": true, "phase": "ready", "feed_read": true })), Some("ready"));
+        assert_eq!(of(json!({ "available": true, "enabled": true, "phase": "unavailable" })), Some("failed"));
+        assert_eq!(of(json!({ "available": true, "enabled": true, "phase": "consent" })), Some("unknown"));
+    }
+
+    #[test]
     fn a_payment_whose_block_left_is_named_first() {
         let history = |height: Value, state: &str| json!({ "history": { "tip_height": 100, "k_conf": 10, "at_tip": true, "incoming": [], "found": [], "sends": [
             { "op": "a", "state": state, "amount": "1000000000", "fee": "0", "signed": true, "kernel_height": height, "slate_id": "1", "broadcast_accepted": true }] } });
@@ -405,7 +434,7 @@ mod tests {
         assert!(report.starts_with("GrinSight 0.7.0\n2027-01-02 00:00:00 UTC\nNetwork: Testnet\n"), "{report}");
         assert!(report.contains("Tor: breaks 0") && report.contains("GlauxMail: ready") && !report.contains("grin1"), "{report}");
         let quality = memory.quality(&json!({ "clock": 9000, "period": 0 })).unwrap_or_default();
-        assert_eq!((quality["rows"].as_array().map(Vec::len), quality["rows"][0]["cells"].as_array().map(Vec::len)), (Some(4), Some(COLUMNS)));
+        assert_eq!((quality["rows"].as_array().map(Vec::len), quality["rows"][0]["cells"].as_array().map(Vec::len)), (Some(6), Some(COLUMNS)));
         assert_eq!((time(0), time(951_782_400)), ("1970-01-01 00:00:00 UTC".into(), "2000-02-29 00:00:00 UTC".into()));
     }
 }

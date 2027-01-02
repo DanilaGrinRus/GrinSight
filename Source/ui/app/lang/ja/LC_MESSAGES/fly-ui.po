@@ -57,9 +57,6 @@ msgstr "2時間前"
 msgid "A"
 msgstr "A"
 
-msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "薄い輪は未開始、輪は処理中、塗りつぶしは完了です。警告色は確認が必要な項目を示します。"
-
 #. runtime
 msgid "A message is at most 2000 bytes"
 msgstr "メッセージは最大 2000 バイト"
@@ -1304,9 +1301,6 @@ msgstr "はい、今送ります"
 
 msgid "Switch Tor off for all payments"
 msgstr "すべての支払いに対して Tor を無効にする"
-
-msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "Tor をオンにしますか？設定はすぐに反映されますが、接続まで少し時間がかかります。"
 
 msgid "Switch off"
 msgstr "オフにする"
@@ -2819,9 +2813,6 @@ msgstr "保留中の Slatepack メッセージも配信します。Grin ネッ�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "プロキシがリレー名を解決し、あなたの IP アドレスを認識します。"
 
-msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
-msgstr "配信できない間は、Nostr の経路を選ぶか Slatepack を手渡ししてください。"
-
 msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
 msgstr "Tor は無効か接続が未確認です。今すぐ Slatepack を手渡しするか、Nostr の経路を選んでください。"
 
@@ -3367,9 +3358,6 @@ msgstr "このプロフィールを開けませんでした。もう一度検索
 msgid "Check files"
 msgstr "ファイルを確認"
 
-msgid "Hide routes"
-msgstr "接続経路を隠す"
-
 msgid "Hide the message key QR code"
 msgstr "メッセージキーの QR コードを隠す"
 
@@ -3383,9 +3371,6 @@ msgstr "取引"
 
 msgid "QR code for the message key"
 msgstr "メッセージキーの QR コード"
-
-msgid "Show routes"
-msgstr "接続経路を表示"
 
 msgid "The wallet password is too short"
 msgstr "ウォレットのパスワードが短すぎます"
@@ -4081,9 +4066,6 @@ msgstr "接続を設定中…"
 
 msgid "Back to Tor"
 msgstr "Tor に戻る"
-
-msgid "Changing this setting opens a confirmation for the wallet's whole connection."
-msgstr "確認するとウォレット全体の接続が変わります。"
 
 msgid "Not now"
 msgstr "後で"
@@ -7363,6 +7345,9 @@ msgstr "人を探す"
 msgid "No one on the board yet."
 msgstr "掲示板にはまだ誰もいません。"
 
+msgid "Looking for people…"
+msgstr "人を探しています…"
+
 msgid "The board is starting…"
 msgstr "掲示板を起動しています…"
 
@@ -7584,12 +7569,6 @@ msgstr "ネットワークセンター"
 
 msgid "How the wallet goes online"
 msgstr "ウォレットのつながり方"
-
-msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
-msgstr "連絡先へのメッセージと支払い。Tor 経由では Tor が立ち上がってから接続し、同時には始めません。"
-
-msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
-msgstr "Nostr メッセージを保管するサーバー。ウォレットは一覧のすべてを聞きます。連絡先と少なくとも 1 つ共通のリレーがあれば支払いは届きます。"
 
 msgid "Sync log"
 msgstr "同期ログ"
@@ -8078,15 +8057,6 @@ msgstr "同期と Nostr は直接接続"
 
 msgid "Custom"
 msgstr "カスタム"
-
-msgid "Reset to default"
-msgstr "既定値に戻す"
-
-msgid "Turn on Tor to select a routing profile."
-msgstr "経路プロファイルを選ぶには Tor をオンにしてください。"
-
-msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
-msgstr "Tor を使うサービスは再接続を待ちます。GlauxMail は個別に設定できます。"
 
 msgid "Apply"
 msgstr "適用"
@@ -12972,6 +12942,9 @@ msgstr "{} GRIN があなたに送金されています"
 msgid "You have two entries for this person"
 msgstr "この人の登録が2件あります"
 
+msgid "There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one."
+msgstr "連絡先にもう一人「{}」がいます。同じ人の場合だけ統合してください。メッセージと支払いが一つになります。"
+
 msgid "Join them"
 msgstr "まとめる"
 
@@ -13080,9 +13053,6 @@ msgstr "進み具合を表示"
 msgid "Fix Tor"
 msgstr "Torを直す"
 
-msgid "Show other ways"
-msgstr "ほかの方法を表示"
-
 msgid "No data"
 msgstr "データなし"
 
@@ -13188,9 +13158,6 @@ msgstr "テキストをコピーして任意のメッセンジャーで送信"
 msgid "Always"
 msgstr "いつでも"
 
-msgid "Other services"
-msgstr "その他のサービス"
-
 msgid "Overview"
 msgstr "概要"
 
@@ -13199,9 +13166,6 @@ msgstr "履歴"
 
 msgid "Last events"
 msgstr "最近の出来事"
-
-msgid "Open the journal"
-msgstr "履歴を開く"
 
 msgid "Changes of branch"
 msgstr "ブランチの切り替え"
@@ -13456,3 +13420,51 @@ msgstr "Grin のどのノードとも同じく、IP アドレスが見えます�
 
 msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
 msgstr "このアドレスはリンクに書かれていたもので、まだ返事で確認されていません。支払う前に本人に確認してください。"
+
+msgid "Listings and people"
+msgstr "投稿と人"
+
+msgid "Checked block"
+msgstr "検証済みブロック"
+
+msgid "Nodes and their response"
+msgstr "ノードとその応答"
+
+msgid "Your IP address is seen by: {}"
+msgstr "IP アドレスが見える相手: {}"
+
+msgid "Countries of the nodes"
+msgstr "ノードの国"
+
+msgid "Checkpoints of the chain"
+msgstr "チェーンのチェックポイント"
+
+msgid "Nobody sees your IP address."
+msgstr "IP アドレスは誰にも見えません。"
+
+msgid "Tor for payments only"
+msgstr "支払いのみ Tor"
+
+msgid "Grin nodes"
+msgstr "Grin ノード"
+
+msgid "Everything through Tor"
+msgstr "すべて Tor 経由"
+
+msgid "Your grin1 address"
+msgstr "あなたの grin1 アドレス"
+
+msgid "Quality over"
+msgstr "品質の期間"
+
+msgid "Network and journal"
+msgstr "ネットワークと記録"
+
+msgid "Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address."
+msgstr "Tor 経由なら IP アドレスは誰にも見えませんが、遅くなります。直接接続は速いですが、ノードとリレーに IP アドレスが見えます。"
+
+msgid "Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either."
+msgstr "あなたのアドレスへの支払いは常に Tor を通ります。GlauxMail は I2P を通り、こちらも IP アドレスを見せません。"
+
+msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
+msgstr "Tor がブロックされている場合は「確認」を押してください。ウォレットが自分で経路を探します。"

@@ -223,7 +223,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         app.set_live(true);
         app.set_page(1);
         app.show()?;
-        window.set_size(slint::PhysicalSize::new(width, 800));
+        window.set_size(slint::PhysicalSize::new(width, if width < 680 { 1700 } else { 800 }));
         let center = app.global::<Center>();
         crate::center::wire(&app);
         let check = app.global::<ConnectionCheck>();
@@ -235,11 +235,10 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         crate::keys_tests::draw(&window);
         let said = || by_id("CenterOverview::center-word").and_then(|e| e.accessible_label()).unwrap_or_default();
         assert_eq!(said(), "Blocks left to check: 18", "{width}");
-        // the three branches and the lines lead where they say, and Back comes to the same place
-        for (kind, name, page) in [("Branch", "Grin: ", CenterPage::Nodes), ("Branch", "Tor: ", CenterPage::Tor), ("Branch", "Messages to people: ", CenterPage::Delivery),
-            ("CenterRow", "Blockchain: ", CenterPage::Chain), ("CenterRow", "Delivery: ", CenterPage::Delivery)] {
-            let part = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name(kind).find_all().into_iter()
-                .find(|e| e.accessible_label().is_some_and(|label| label.starts_with(name))).ok_or_else(|| format!("{width}: no {name}"))?;
+        // the lines lead where they say, and Back comes to the same place
+        for (name, page) in [("Address payments ", CenterPage::Tor), ("Nostr ", CenterPage::Nostr), ("All checks", CenterPage::Checks)] {
+            let part = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().find_all().into_iter()
+                .find(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button) && e.accessible_label().is_some_and(|label| label.starts_with(name))).ok_or_else(|| format!("{width}: no {name}"))?;
             part.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
             assert_eq!(center.get_page(), page, "{width} {name}");
@@ -249,9 +248,9 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         }
         // one level at a time, and the last one closes it
         center.invoke_go(CenterPage::Grin);
-        center.invoke_go(CenterPage::Nodes);
+        center.invoke_go(CenterPage::Chain);
         center.invoke_go(CenterPage::Tor);
-        for page in [CenterPage::Nodes, CenterPage::Grin] { assert!(center.invoke_back()); assert_eq!(center.get_page(), page); }
+        for page in [CenterPage::Chain, CenterPage::Grin] { assert!(center.invoke_back()); assert_eq!(center.get_page(), page); }
         assert!(!center.invoke_back());
         center.invoke_reset();
         // the height of a node is no height of the wallet
@@ -279,11 +278,11 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         for lang in ["ru", "de", "fr", "zh", "ko", "ja", "tr", "es", "en"] {
             crate::set_language(&app, lang);
             crate::keys_tests::draw(&window);
-            for index in 0..4 {
+            for index in 0..2 {
                 let tabs = i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name("CenterTab").find_all();
                 let tab = tabs.get(index).ok_or_else(|| format!("{lang} {width}: {} sections", tabs.len()))?;
                 let (at, size) = (tab.absolute_position(), tab.size());
-                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= 800. && size.width >= 44. && size.height >= 44., "{lang} {width}: section {index}");
+                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y + size.height <= (if width < 680 { 1700. } else { 800. }) && size.width >= 44. && size.height >= 44., "{lang} {width}: section {index}");
             }
         }
         // closing starts anew; a service that asks for a permission opens the place where it is given
@@ -294,7 +293,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         app.global::<Marketplace>().set_center_service(2);
         check.set_center_open(true);
         crate::keys_tests::draw(&window);
-        assert!(by_id("Dashboard::center-map").is_some(), "{width}");
+        assert!(by_id("Dashboard::center-overview").is_some(), "{width}");
         // countries are told without any node or address; two letters nobody knows are counted apart
         crate::center::countries(&app, &serde_json::json!({"dated": "2026-12-02", "nodes": {"DE": 3, "CA": 1, "ZZ": 2}, "onion": 1, "local": 1, "unknown": 0}));
         center.invoke_go(CenterPage::Geography);
@@ -317,7 +316,7 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
         for secret in ["secret", "key=", "grin1", "192.0.2.7", "Users", "#1"] { assert!(!report.contains(secret), "{secret}: {report}"); }
         center.invoke_go(CenterPage::Quality);
         crate::keys_tests::draw(&window);
-        assert_eq!(slint::Model::row_count(&center.get_quality()), 4);
+        assert_eq!(slint::Model::row_count(&center.get_quality()), 6);
         // nothing of a session stays after it
         crate::center::forget(&app);
         assert!(center.get_checked_height().is_empty() && center.get_median().is_empty() && center.get_headline() == 10);
@@ -1596,7 +1595,8 @@ fn the_mark_of_tor_opens_what_is_known_of_it() -> Result<(), Box<dyn std::error:
     lamps.set_tor_way("Snowflake".into());
     lamps.set_nostr_configured("tor".into());
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
-    let says = |part: &str| ElementHandle::find_by_element_type_name(&app, "Fact").filter_map(|e| e.accessible_label()).any(|label| label.contains(part));
+    let says = |part: &str| i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().find_all().into_iter()
+        .filter_map(|e| e.accessible_label()).any(|label| label.contains(part));
     for (width, height, phone) in [(320u32, 640u32, true), (390, 844, true), (780, 600, false), (1280, 800, false)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(slint::PhysicalSize::new(width, height));

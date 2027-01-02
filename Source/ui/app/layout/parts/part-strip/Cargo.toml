@@ -1,5 +1,5 @@
 [package]
-name = "fly-ui-part-fact"
+name = "fly-ui-part-strip"
 version = "0.1.0"
 edition = "2021"
 publish = false
@@ -13,4 +13,3 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-sheetheader = { path = "../part-sheetheader" }

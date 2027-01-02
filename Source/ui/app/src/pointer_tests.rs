@@ -120,6 +120,24 @@ fn click(app: &App, name: &str) -> TestResult<()> {
     Ok(())
 }
 
+/// Turns the wheel until the button is on the screen, above the tabs of a phone.
+fn scroll_to(app: &App, name: &str) {
+    let view = app.window().size();
+    let position = LogicalPosition::new(view.width as f32 / 2., view.height as f32 / 2.);
+    for _ in 0..40 {
+        if let Ok(target) = control(app, name) {
+            if target.absolute_position().y + target.size().height < view.height as f32 - 90. { break; }
+        }
+        app.window().dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0., delta_y: -60. });
+        slint::platform::update_timers_and_animations();
+    }
+}
+
+fn scroll_and_click(app: &App, name: &str) -> TestResult<()> {
+    scroll_to(app, name);
+    click(app, name)
+}
+
 fn dismiss(app: &App, parent: i32) -> TestResult<()> {
     let close = ElementHandle::find_by_element_id(app, "SheetHeader::dismiss")
         .next()
@@ -220,15 +238,6 @@ fn section(app: &App, name: &str) -> UiResult {
     Ok(())
 }
 
-// A line of the network center; its label also says the state
-fn row(app: &App, name: &str) -> UiResult {
-    let line = i_slint_backend_testing::ElementQuery::from_root(app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
-        .find(|e| e.accessible_label().is_some_and(|said| said == name || said.starts_with(&format!("{name}: "))))
-        .ok_or_else(|| TestFailure::new(format!("no line {name}")))?;
-    tap(app, line);
-    Ok(())
-}
-
 #[test]
 fn network_submenus_by_pointer() -> UiResult {
     crate::package01_tests::own_process!("pointer_tests::network_submenus_by_pointer");
@@ -251,17 +260,16 @@ fn network_submenus_by_pointer() -> UiResult {
             crate::package01_tests::open_center(&app);
         }
         assert!(center.get_center_open());
-        section(&app, "Routes")?;
-        row(&app, "Tor and bridges")?;
+        section(&app, "Connection")?;
+        scroll_and_click(&app, "Tor bridges")?;
         control(&app, "WebTunnel")?;
         click(&app, "Back")?;
-        row(&app, "Nostr relays")?;
+        scroll_and_click(&app, "Nostr relays")?;
         click(&app, "Add relay")?;
         click(&app, "Cancel")?;
         control(&app, "Add relay")?;
-        section(&app, "Grin network")?;
-        row(&app, "Nodes")?;
-        click(&app, "Thresholds")?;
+        section(&app, "Network and journal")?;
+        scroll_and_click(&app, "Thresholds")?;
         let rate = app.get_peer_min_rate();
         let delay = app.get_peer_max_delay();
         let plus = ElementHandle::find_by_accessible_label(&app, "+")
@@ -271,16 +279,15 @@ fn network_submenus_by_pointer() -> UiResult {
         tap(&app, plus);
         assert_eq!(app.get_peer_min_rate(), rate + 8);
         assert_eq!(app.get_peer_max_delay(), delay);
-        section(&app, "Journal")?;
+        scroll_to(&app, "Export .txt");
         control(&app, "Export .txt")?;
-        section(&app, "Grin network")?;
-        row(&app, "GSZKR checkpoints")?;
+        section(&app, "Connection")?;
+        section(&app, "Network and journal")?;
+        click(&app, "Checkpoints of the chain: GSZKR")?;
         assert!(control(&app, "Export .txt").is_err());
         click(&app, "Back")?;
-        row(&app, "Nodes")?;
-        section(&app, "Routes")?;
-        row(&app, "Connection profile")?;
-        by_id(&app, "Dashboard::center-map")?;
+        section(&app, "Connection")?;
+        by_id(&app, "Dashboard::center-overview")?;
         click(&app, "Close")?;
         assert!(!center.get_center_open());
         app.hide()?;

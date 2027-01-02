@@ -1,11 +1,11 @@
-import { Theme, Lamps, Glaux, Settings, Files, Tint } from "theme.slint";
+import { Theme, Lamps, Glaux, Settings, Files, Tint, Device } from "theme.slint";
 import { Btn, Icon, Icons, Muted } from "parts.slint";
 import { Center, CenterPage } from "center-state.slint";
 import { HiveCell } from "hive.slint";
-import { ConnectionCheck } from "connection.slint";
-import { ModuleHealth } from "bear-center.slint";
+import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { Marketplace } from "marketplace.slint";
-import { WordsFirst } from "words-first.slint";
+import { ServiceList } from "center-link.slint";
+import { SyncRow } from "app-types.slint";
 
 export global CenterSigns {
     out property <string> chain: "M 10 14 A 4.5 4.5 0 0 1 10 7.6 L 13.2 4.4 A 4.5 4.5 0 0 1 19.6 10.8 L 17.8 12.6 M 14 10 A 4.5 4.5 0 0 1 14 16.4 L 10.8 19.6 A 4.5 4.5 0 0 1 4.4 13.2 L 6.2 11.4";
@@ -82,143 +82,215 @@ component CenterBear inherits Rectangle {
     Image { width: 100%; height: 100%; source: root.height / 1phx <= 250 ? @image-url("../images/bear-hood-small.png") : @image-url("../images/bear-hood.png"); image-fit: contain; colorize: Theme.tint == Tint.day ? Theme.text : transparent; }
 }
 
-// What can be done here, as the cells of the wallet: the one action that helps
-// now is lit, the others stand beside it
-component CenterCells inherits Rectangle {
-    in property <string> says;
-    in property <bool> busy;
-    in property <int> problems;
-    callback act();
-    callback open-problems();
-    private property <bool> third: root.problems > 0;
-    private property <length> across: max(0px, min(128px, (root.width - 14px) / 3));
-    private property <length> step: root.across + 7px;
-    private property <length> first: (root.width - root.across - (root.third ? 2 : 1) * root.step) / 2;
-    height: root.across * 1.1547 + 12px;
-    center-act := HiveCell {
-        x: root.first; y: 4px; across: root.across; main: true; enabled: !root.busy; says: root.says;
-        text: root.busy ? @tr("Checking…") : Center.action == 0 ? @tr("Payment") : Center.action == 1 ? @tr("Nodes") : Center.action == 2 ? @tr("Blockchain")
-            : Center.action == 3 ? @tr("Fix Tor") : Center.action == 4 ? @tr("Delivery") : Center.action == 5 ? @tr("Your words") : @tr("Check");
-        sign: Center.action == 0 ? Icons.caution : Center.action == 1 ? CenterSigns.nodes : Center.action == 2 ? CenterSigns.chain
-            : Center.action == 3 ? Icons.shield : Center.action == 4 ? Icons.send : Center.action == 5 ? Icons.file-text : Icons.retry;
-        clicked => { root.act(); }
+// One of several, where the chosen one is plain to see in every theme
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <bool> picked;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: max(Device.phone ? 44px : 34px, label.preferred-height + 12px); min-width: 0px;
+    preferred-width: label.preferred-width + 28px;
+    border-radius: Theme.corner(10px); border-width: 1px;
+    border-color: root.picked || keys.has-focus ? Theme.accent : Theme.frame;
+    background: root.picked ? Theme.accent.with-alpha(0.2) : hit.has-hover && root.enabled ? Theme.soft : Theme.card;
+    accessible-role: button; accessible-label: root.text; accessible-enabled: root.enabled;
+    accessible-checkable: true; accessible-checked: root.picked;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    keys := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    label := Text {
+        width: root.width - 12px; text: root.text; color: root.enabled || root.picked ? Theme.text : Theme.disabled-fg;
+        font-size: 14px; font-weight: root.picked ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
     }
-    center-checks := HiveCell { x: root.first + root.step; y: 4px; across: root.across; second: true; text: @tr("All checks"); sign: CenterSigns.pulse; clicked => { Center.go(CenterPage.checks); } }
-    if root.third: center-problems := HiveCell { x: root.first + 2 * root.step; y: 4px; across: root.across; text: @tr("Problems"); sign: Icons.caution; count: root.problems; clicked => { root.open-problems(); } }
 }
 
-component Branch inherits Rectangle {
-    in property <string> title;
-    in property <string> value;
-    in property <int> state;
-    callback clicked();
-    private property <color> ink: root.state == 4 ? Theme.state-ok : root.state == 5 ? Theme.warn : Theme.muted;
-    min-height: 58px;
-    horizontal-stretch: 1;
-    accessible-role: AccessibleRole.button;
-    accessible-label: root.title + ": " + root.value;
-    accessible-action-default => { root.clicked(); }
-    border-radius: Theme.corner(10px);
-    background: hit.has-hover || focus.has-focus ? Theme.soft : transparent;
-    focus := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
-    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    VerticalLayout {
-        padding: 4px; spacing: 3px; alignment: center;
-        HorizontalLayout { alignment: center;
-            Rectangle { width: 18px; height: 18px; border-radius: 9px; background: root.ink.with-alpha(0.22);
-                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.ink; } }
-        }
-        Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
-        Text { text: root.value; color: root.ink; font-size: 13px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
-    }
+component PeriodTab inherits Choice {
+    in property <int> index;
+    text: root.index == 0 ? @tr("15 minutes") : root.index == 1 ? @tr("1 hour") : @tr("This session");
+    picked: Center.period == root.index;
+    clicked => { Center.period = root.index; Center.show-quality(); }
 }
+
+// One preset of all the ways at once
+component Preset inherits Choice { horizontal-stretch: 1; }
 
 export component CenterOverview inherits VerticalLayout {
     in property <int> problems;
-    // on a low screen the bear makes room for what is to be done
-    in property <length> room: 800px;
-    private property <bool> scene: Settings.animations && root.room >= 700px;
-    private property <string> act-text: Center.action == 6 && ConnectionCheck.searching ? @tr("Looking for Tor") : Center.button;
-    private property <bool> act-busy: Center.action == 6 && ConnectionCheck.busy && !ConnectionCheck.searching;
+    in property <bool> masked;
+    in property <string> address;
+    in property <int> addr-tone;
+    in property <bool> ready;
+    in property <string> progress;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    in property <bool> route-warning;
+    callback switch-tor(bool);
+    callback switch-nostr(bool);
     callback open-problems();
     callback open-payments();
     callback write-words();
-    spacing: 4px;
-    in property <int> tor;
-    private property <bool> checked: Center.headline != 1 && Center.headline != 2 && Center.headline != 3 && Lamps.chain-verified;
+    callback setup();
+    private property <bool> wide: root.width >= 560px;
+    private property <bool> used: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
+    private property <bool> act-busy: ConnectionCheck.busy && !ConnectionCheck.searching && Center.action >= 4 && Center.action != 5;
+    private property <string> act-says: Center.action < 4 || Center.action == 5 || !ConnectionCheck.searching ? Center.button : @tr("Looking for Tor");
+    spacing: 12px;
+    init => { Center.show-quality(); }
+    Timer { interval: 5s; running: true; triggered => { Center.show-quality(); } }
     function act() {
         if Center.action == 0 { if Center.open-returned() { ConnectionCheck.center-open = false; } else { root.open-payments(); } }
-        else if Center.action == 1 { Center.go(CenterPage.nodes); }
+        else if Center.action == 1 { Center.go(CenterPage.grin); }
         else if Center.action == 2 { Center.go(CenterPage.chain); }
         else if Center.action == 3 { Center.go(CenterPage.tor); }
-        else if Center.action == 4 { Center.go(CenterPage.delivery); }
         else if Center.action == 5 { root.write-words(); }
         else if ConnectionCheck.searching { ConnectionCheck.open = true; }
         else if ConnectionCheck.available { ConnectionCheck.begin(); }
         else { Center.go(CenterPage.checks); }
     }
-    center-word := Text {
-        text: Center.title; color: Theme.text; font-size: 25px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap;
-        accessible-role: text; accessible-label: self.text;
-    }
-    Text { text: Center.hint; color: Theme.muted; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
-    if Center.tone == 2: CenterCells { says: root.act-text; busy: root.act-busy; problems: root.problems; act => { root.act(); } open-problems => { root.open-problems(); } }
-    if root.scene: Rectangle {
-        height: 206px;
-        CenterBear { x: (parent.width - self.width) / 2; y: 10px; height: 152px; }
-        for i in 3: Path {
-            private property <float> middle: root.width / 2px;
-            private property <float> end: root.width * (i * 2 + 1) / 6px;
-            private property <int> state: i == 0 ? (root.checked ? 4 : Center.headline == 1 ? 5 : 3) : i == 1 ? Center.contacts : root.tor;
-            x: 0px; y: 0px; width: root.width; height: 206px;
-            viewbox-width: root.width / 1px; viewbox-height: 206;
-            stroke: self.state == 4 ? Theme.state-ok : self.state == 5 ? Theme.warn : Theme.muted; stroke-width: 1.8px;
-            MoveTo { x: middle + (i - 1) * 24; y: 164; }
-            CubicTo { control-1-x: middle + (i - 1) * 30; control-1-y: 188; control-2-x: end; control-2-y: 172; x: end; y: 206; }
-        }
+    function profile(id: int) {
+        if id < 0 { ConnectionCheck.tor-menu = true; }
+        else if !root.used { root.switch-tor(true); }
+        else if id != ConnectionCheck.route-profile && !ConnectionCheck.busy { ConnectionCheck.choose-profile(id); }
     }
     HorizontalLayout {
-        spacing: 4px;
-        for i in 3: Branch {
-            width: (root.width - 8px) / 3;
-            title: i == 0 ? "Grin" : i == 1 ? @tr("Messages to people") : "Tor";
-            value: i == 0 ? (Center.nodes == "" ? @tr("No data") : @tr("Nodes: {}", Center.nodes))
-                : i == 1 ? (Center.mail == 4 ? "GlauxMail" : Center.relays == 4 ? "Nostr" : Center.word(Center.contacts)) : Center.word(root.tor);
-            state: i == 0 ? (root.checked ? 4 : Center.headline == 1 ? 5 : 3) : i == 1 ? Center.contacts : root.tor;
-            clicked => { Center.go(i == 0 ? CenterPage.nodes : i == 1 ? CenterPage.delivery : CenterPage.tor); }
+        spacing: 16px;
+        VerticalLayout { alignment: center; CenterBear { height: root.wide ? 112px : 84px; } }
+        VerticalLayout {
+            alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 0px; preferred-width: 1px;
+            center-word := Text {
+                text: Center.title; color: Theme.text; font-size: root.wide ? 24px : 20px; font-weight: 700; wrap: word-wrap;
+                accessible-role: text; accessible-label: self.text;
+            }
+            Text { text: Center.hint; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+            ip-line := Text {
+                text: services.seen-by == "" ? @tr("Nobody sees your IP address.") : @tr("Your IP address is seen by: {}", services.seen-by);
+                color: Theme.text; font-size: 14px; wrap: word-wrap; accessible-role: text; accessible-label: self.text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            center-act := HiveCell {
+                across: root.wide ? 104px : 84px; main: true; enabled: !root.act-busy; says: root.act-says;
+                text: root.act-busy ? @tr("Checking…") : Center.action == 0 ? @tr("Payment") : Center.action == 1 ? @tr("Nodes") : Center.action == 2 ? @tr("Blockchain")
+                    : Center.action == 3 ? @tr("Fix Tor") : Center.action == 5 ? @tr("Your words") : @tr("Check");
+                sign: Center.action == 0 ? Icons.caution : Center.action == 1 ? CenterSigns.nodes : Center.action == 2 ? CenterSigns.chain
+                    : Center.action == 3 ? Icons.shield : Center.action == 5 ? Icons.file-text : Icons.retry;
+                clicked => { root.act(); }
+            }
         }
     }
-    Rectangle { height: 8px; }
-    CenterRow { sign: CenterSigns.chain; title: @tr("Blockchain"); note: Center.checked-height == "" ? "" : @tr("Height {}", Center.checked-height);
-        value: root.checked ? @tr("Checked") : Center.headline == 1 ? @tr("Out of date") : @tr("Checking…"); tone: root.checked ? 1 : Center.headline == 1 ? 2 : 0;
-        clicked => { Center.go(CenterPage.chain); } }
-    CenterRow { sign: CenterSigns.pulse; title: @tr("Connections"); note: Center.median == "" ? "" : @tr("Median response of the nodes");
-        value: Center.median != "" ? @tr("{} ms", Center.median) : Center.nodes == "" ? @tr("No data") : @tr("Nodes: {}", Center.nodes); tone: Center.headline == 1 ? 2 : 0;
-        clicked => { Center.go(CenterPage.nodes); } }
-    CenterRow { sign: Icons.send; title: @tr("Delivery"); note: @tr("Contacts, your address and Slatepack");
-        value: Center.word(Center.contacts); tone: Center.contacts == 4 ? 1 : Center.contacts == 5 ? 2 : 0; last: true;
-        clicked => { Center.go(CenterPage.delivery); } }
-    Rectangle { height: 8px; }
-    if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; }
-    if Center.tone != 2: CenterCells { says: root.act-text; busy: root.act-busy; problems: root.problems; act => { root.act(); } open-problems => { root.open-problems(); } }
+    if ConnectionCheck.offer != "": ConnectionReturnOffer {}
+    if root.route-warning: Muted { text: Theme.caution + @tr("Check the selected route before continuing."); color: Theme.warn; wrap: word-wrap; }
+    if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
+    if Marketplace.center-service != 0: Muted {
+        text: Marketplace.center-service == 2 ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
+            : @tr("Without Tor, the relay sees your device's address."); wrap: word-wrap;
+    }
+    if ConnectionCheck.searching: Muted { text: @tr("Looking for Tor") + ". " + @tr("You can close this window: the search goes on."); wrap: word-wrap; }
+    if !ConnectionCheck.searching && Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; wrap: word-wrap; }
+    if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; wrap: word-wrap; }
+    GridLayout {
+        spacing: 6px;
+        center-all := Preset { row: 0; col: 0; text: @tr("Everything through Tor"); picked: root.used && ConnectionCheck.route-profile == 1; enabled: !ConnectionCheck.busy; clicked => { root.profile(1); } }
+        center-pay := Preset { row: 0; col: 1; text: @tr("Tor for payments only"); picked: root.used && ConnectionCheck.route-profile == 2; enabled: !ConnectionCheck.busy; clicked => { root.profile(2); } }
+        center-none := Preset { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; text: @tr("Without Tor"); picked: !ConnectionCheck.uses-tor && !root.tor-on && !ConnectionCheck.pending; enabled: !ConnectionCheck.busy; clicked => { root.profile(-1); } }
+        center-own := Preset { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; text: @tr("Custom"); picked: root.used && ConnectionCheck.route-profile == 0; enabled: !ConnectionCheck.busy && root.used; clicked => { root.profile(0); } }
+    }
+    services := ServiceList {
+        masked: root.masked; address: root.address; addr-tone: root.addr-tone; ready: root.ready; progress: root.progress; tor-on: root.tor-on; nostr-on: root.nostr-on;
+        switch-tor(on) => { root.switch-tor(on); }
+        switch-nostr(on) => { root.switch-nostr(on); }
+        page(to) => { Center.go(to); }
+        service(id) => { ConnectionCheck.center-open = false; if id == 1 { Glaux.open(); } else { Marketplace.open-service(id == 5 ? 1 : 2); } }
+    }
+    Muted { text: @tr("Slatepack by hand") + " · " + @tr("Always") + ". " + @tr("Copy the text and send it in any messenger"); wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Quality over"); font-size: 13px; vertical-alignment: center; }
+        for i in 3: PeriodTab { index: i; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    HorizontalLayout { alignment: root.wide ? start : stretch; GridLayout {
+        spacing: 6px;
+        Btn { row: 0; col: 0; size: S; wrap-label: true; horizontal-stretch: 1; text: @tr("Tor bridges"); clicked => { Center.go(CenterPage.tor); } }
+        Btn { row: 0; col: 1; size: S; wrap-label: true; horizontal-stretch: 1; text: @tr("Nostr relays"); clicked => { Center.go(CenterPage.nostr); } }
+        Btn { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; size: S; wrap-label: true; horizontal-stretch: 1; text: @tr("All checks"); clicked => { Center.go(CenterPage.checks); } }
+        center-setup := Btn { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; size: S; wrap-label: true; horizontal-stretch: 1; text: @tr("Setup step by step"); clicked => { root.setup(); } }
+        if root.problems > 0: center-problems := Btn { row: 2; col: 0; colspan: root.wide ? 4 : 2; size: S; text: @tr("Problems") + " · " + root.problems; clicked => { root.open-problems(); } }
+    } }
 }
 
-export component CenterGrin inherits VerticalLayout {
-    CenterTitle { text: @tr("Grin network"); note: @tr("What the wallet has seen in this session"); }
-    Rectangle { height: 10px; }
-    CenterRow { sign: CenterSigns.nodes; title: @tr("Nodes"); note: @tr("Speed, work and replacement"); value: Center.nodes == "" ? @tr("No data") : Center.nodes; tone: Center.headline == 1 ? 2 : 0;
-        clicked => { Center.go(CenterPage.nodes); } }
-    CenterRow { sign: CenterSigns.chain; title: @tr("Blockchain"); note: @tr("Checked height and what the nodes name"); value: Center.checked-height == "" ? @tr("No data") : Center.checked-height;
-        clicked => { Center.go(CenterPage.chain); } }
-    CenterRow { sign: CenterSigns.fork; title: @tr("Changes of branch"); note: @tr("Reorganisations seen in this session"); value: Center.forks-known ? Center.forks-total : @tr("No data");
-        clicked => { Center.go(CenterPage.forks); } }
-    CenterRow { sign: CenterSigns.globe; title: @tr("Geography"); note: @tr("Found on this device, no address is sent"); value: Center.places-known ? Center.places.length : @tr("No data");
-        clicked => { Center.go(CenterPage.geography); } }
-    CenterRow { sign: CenterSigns.points; title: @tr("GSZKR checkpoints"); note: @tr("Proof of the chain, receiving and sharing"); value: "GSZKR"; last: true;
-        clicked => { Center.go(CenterPage.points); } }
+// A number worth knowing and where it is told in full
+component Tile inherits Rectangle {
+    in property <string> value;
+    in property <string> about;
+    in property <bool> alert;
+    callback clicked();
+    min-height: 68px; horizontal-stretch: 1; min-width: 0px; preferred-width: 1px;
+    border-radius: Theme.corner(12px); border-width: 1px; border-color: keys.has-focus ? Theme.accent : Theme.frame;
+    background: hit.has-hover ? Theme.soft : Theme.card;
+    accessible-role: button; accessible-label: root.about + ": " + root.value;
+    accessible-action-default => { root.clicked(); }
+    keys := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
+    hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    VerticalLayout {
+        padding: 10px; padding-left: 14px; alignment: center; spacing: 2px;
+        Text { text: root.value; color: root.alert ? Theme.warn : Theme.text; font-size: 18px; font-weight: 700; overflow: elide; }
+        Muted { text: root.about; font-size: 13px; wrap: word-wrap; }
+    }
 }
 
-// A height a node names is not a height the wallet has checked: they stand apart
+export component CenterTiles inherits GridLayout {
+    private property <int> cols: root.width >= 560px ? 3 : 2;
+    spacing: 8px;
+    for i in 6: Tile {
+        row: floor(i / root.cols); col: mod(i, root.cols);
+        value: i == 0 ? (Center.checked-height == "" ? "—" : Center.checked-height)
+            : i == 1 ? (Center.nodes == "" ? "—" : Center.nodes) + (Center.median == "" ? "" : " · " + @tr("{} ms", Center.median))
+            : i == 2 ? (Center.pace-usual == "" ? "—" : Center.pace-usual)
+            : i == 3 ? (Center.forks-known ? "\{Center.forks-total}" : "—")
+            : i == 4 ? "GSZKR" : Center.places-known ? "\{Center.places.length}" : "—";
+        about: i == 0 ? @tr("Checked block") : i == 1 ? @tr("Nodes and their response") : i == 2 ? @tr("Time between blocks")
+            : i == 3 ? @tr("Changes of branch") : i == 4 ? @tr("Checkpoints of the chain") : @tr("Countries of the nodes");
+        alert: i == 3 && Center.forks-payments == 2;
+        clicked => { Center.go(i == 3 ? CenterPage.forks : i == 4 ? CenterPage.points : i == 1 || i == 5 ? CenterPage.geography : CenterPage.chain); }
+    }
+}
+
+// The stages of following the chain and what goes which way, each with its word
+export component CenterChecks inherits VerticalLayout {
+    in property <string> readiness;
+    in property <bool> ready;
+    in property <float> search-progress: -1;
+    in property <[SyncRow]> stages;
+    in property <[string]> rest;
+    in property <string> tor-line;
+    in property <string> tx-line;
+    in property <string> addr-line;
+    in property <int> tor-tone;
+    in property <int> tx-tone;
+    in property <int> addr-tone;
+    callback details();
+    spacing: 8px;
+    CenterTitle { text: @tr("All checks"); note: ConnectionCheck.status; }
+    Text { text: root.readiness; color: root.ready ? Theme.state-ok : Theme.text; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+    if root.search-progress >= 0: search-meter := Rectangle {
+        height: 6px; border-radius: 3px; background: Theme.veil(0.07);
+        accessible-role: progress-indicator; accessible-label: root.readiness;
+        accessible-value: root.search-progress; accessible-value-minimum: 0.0; accessible-value-maximum: 1.0;
+        Rectangle { x: 0px; width: parent.width * root.search-progress; height: parent.height; border-radius: 3px; background: Theme.muted; }
+    }
+    VerticalLayout {
+        for stage in root.stages: CenterRow { leads: false; sign: stage.tone == 1 ? Icons.tick : stage.tone == 2 ? Icons.caution : CenterSigns.pulse; title: stage.label; value: stage.value; tone: stage.tone == 1 || stage.tone == 2 ? stage.tone : 0; }
+        CenterRow { leads: false; sign: Icons.shield; title: "Tor"; note: root.tor-line; value: Lamps.tor; tone: root.tor-tone == 1 || root.tor-tone == 2 ? root.tor-tone : 0; }
+        CenterRow { leads: false; sign: Icons.send; title: @tr("Publishing a payment"); note: root.tx-line; value: Center.publish == 0 ? @tr("Not confirmed yet") : Center.word(Center.publish); tone: root.tx-tone == 1 || root.tx-tone == 2 ? root.tx-tone : 0; }
+        CenterRow { leads: false; sign: Icons.key; title: @tr("Your address"); note: root.addr-line; value: Center.word(Center.address); tone: root.addr-tone == 1 || root.addr-tone == 2 ? root.addr-tone : 0; last: true; }
+    }
+    if Lamps.slow-bridge != "": Muted { text: @tr("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", Lamps.slow-bridge); wrap: word-wrap; }
+    for line in root.rest: Muted { text: line; wrap: word-wrap; }
+    Btn { kind: text; wrap-label: true; text: @tr("Sync log"); clicked => { root.details(); } }
+}
+
 export component CenterChain inherits VerticalLayout {
     private property <int> most: root.biggest();
     pure function biggest() -> int {
@@ -267,52 +339,6 @@ export component CenterChain inherits VerticalLayout {
     Btn { kind: text; wrap-label: true; text: @tr("Sync log"); clicked => { root.details(); } }
 }
 
-export component CenterRoutes inherits VerticalLayout {
-    callback setup();
-    in property <int> tor;
-    CenterTitle { text: @tr("Routes"); note: @tr("Services work independently of each other."); }
-    Rectangle { height: 10px; }
-    CenterRow { sign: CenterSigns.routes; title: @tr("Connection profile"); note: @tr("What goes through Tor and what goes directly");
-        value: ConnectionCheck.pending ? @tr("Not checked") : !ConnectionCheck.uses-tor ? @tr("Without Tor") : ConnectionCheck.route-profile == 1 ? @tr("Tor except GlauxMail") : ConnectionCheck.route-profile == 2 ? @tr("Address payments only") : @tr("Custom");
-        clicked => { Center.go(CenterPage.profile); } }
-    CenterRow { sign: Icons.shield; title: @tr("Tor and bridges"); note: @tr("Payments to an address"); value: Center.word(root.tor); tone: root.tor == 4 ? 1 : root.tor == 5 ? 2 : 0;
-        clicked => { Center.go(CenterPage.tor); } }
-    if Glaux.available: CenterRow { sign: Icons.send; title: "GlauxMail"; note: @tr("The main way to contacts"); value: Center.word(Center.mail); tone: Center.mail == 4 ? 1 : Center.mail == 5 ? 2 : 0;
-        clicked => { ConnectionCheck.center-open = false; Glaux.open(); } }
-    CenterRow { sign: Icons.relay; title: @tr("Nostr relays"); note: @tr("The spare way to contacts"); value: Center.word(Center.relays); tone: Center.relays == 4 ? 1 : Center.relays == 5 ? 2 : 0;
-        clicked => { Center.go(CenterPage.nostr); } }
-    CenterRow { sign: CenterSigns.pulse; title: @tr("What works now"); note: @tr("Contacts, address, Slatepack and publishing"); last: true;
-        clicked => { Center.go(CenterPage.delivery); } }
-    Rectangle { height: 8px; }
-    center-setup := Btn { kind: outline; wrap-label: true; text: @tr("Setup step by step"); clicked => { root.setup(); } }
-}
-
-export component CenterDelivery inherits VerticalLayout {
-    private property <int> address: Center.address;
-    CenterTitle { text: @tr("What works now"); note: @tr("A way that is ready here does not prove that the other person has the message."); }
-    Rectangle { height: 10px; }
-    if Glaux.available: CenterRow { sign: Icons.send; title: "GlauxMail"; note: @tr("The main way to contacts"); value: Center.word(Center.mail); tone: Center.mail == 4 ? 1 : Center.mail == 5 ? 2 : 0;
-        clicked => { ConnectionCheck.center-open = false; Glaux.open(); } }
-    CenterRow { sign: Icons.relay; title: "Nostr"; note: @tr("The spare way to contacts"); value: Center.word(Center.relays); tone: Center.relays == 4 ? 1 : Center.relays == 5 ? 2 : 0;
-        clicked => { Center.go(CenterPage.nostr); } }
-    CenterRow { sign: Icons.shield; title: @tr("Your address"); note: @tr("Payments arrive through Tor");
-        value: root.address == 4 && WordsFirst.due ? @tr("First write down your words") : Center.word(root.address); tone: root.address == 4 && !WordsFirst.due ? 1 : root.address == 5 ? 2 : 0;
-        clicked => { Center.go(CenterPage.tor); } }
-    CenterRow { sign: CenterSigns.chain; title: @tr("Publishing a payment"); note: @tr("A signed payment goes to the Grin network"); value: Center.publish == 0 ? @tr("Not confirmed yet") : Center.word(Center.publish); tone: Center.publish == 4 ? 1 : Center.publish == 5 ? 2 : 0;
-        clicked => { Center.go(CenterPage.checks); } }
-    CenterRow { leads: false; sign: Icons.copy; title: @tr("Slatepack by hand"); note: @tr("Copy the text and send it in any messenger"); value: @tr("Always"); last: true; }
-    if Marketplace.board-available || Marketplace.exchange-available: VerticalLayout {
-        padding-top: 14px;
-        Text { text: @tr("Other services"); color: Theme.text; font-size: 16px; font-weight: 600; wrap: word-wrap; }
-        if Marketplace.board-available: CenterRow { sign: Icons.file-text; title: @tr("Board"); value: ModuleHealth.board; tone: ModuleHealth.board-read ? 1 : ModuleHealth.board-trouble ? 2 : 0;
-            clicked => { ConnectionCheck.center-open = false; Marketplace.open-service(1); } }
-        if Marketplace.exchange-available: CenterRow { sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20"; title: "OrkoSwap"; value: ModuleHealth.exchange; tone: ModuleHealth.exchange-read ? 1 : ModuleHealth.exchange-trouble ? 2 : 0; last: true;
-            clicked => { ConnectionCheck.center-open = false; Marketplace.open-service(2); } }
-    }
-}
-
-// The shared block, the blocks taken off and those put on. Many of them are
-// drawn as a few, and the exact numbers stand beside the drawing.
 component ForkPicture inherits Rectangle {
     in property <int> removed;
     in property <int> added;
@@ -353,14 +379,6 @@ export component CenterForks inherits VerticalLayout {
         }
     }
     if Center.forks-total > Center.forks.length: Muted { text: @tr("Details are kept for the last {} changes.", Center.forks.length); }
-}
-
-component PeriodTab inherits Btn {
-    in property <int> index;
-    size: S; wrap-label: true; horizontal-stretch: 1;
-    text: root.index == 0 ? @tr("15 minutes") : root.index == 1 ? @tr("1 hour") : @tr("This session");
-    kind: Center.period == root.index ? tonal : outline;
-    clicked => { Center.period = root.index; Center.show-quality(); }
 }
 
 component CellWord inherits HorizontalLayout {
@@ -427,12 +445,6 @@ export component CenterReport inherits VerticalLayout {
         VerticalLayout { padding: 12px; Text { text: Center.report; color: Theme.text; font-size: 13px; wrap: word-wrap; } }
     }
     clip := TextInput { read-only: true; text: Center.report; visible: false; width: 0px; height: 0px; }
-}
-
-// What stands over the events of the journal
-export component CenterJournalLinks inherits VerticalLayout {
-    CenterRow { sign: CenterSigns.pulse; title: @tr("Quality of the connection"); note: @tr("Breaks and how long they lasted"); clicked => { Center.go(CenterPage.quality); } }
-    CenterRow { sign: Icons.file-text; title: @tr("Report without personal data"); note: @tr("Look at it, copy or save it"); last: true; clicked => { Center.go(CenterPage.report); } }
 }
 
 // Where the connected nodes are, roughly. An onion has no place, and neither

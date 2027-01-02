@@ -3,8 +3,6 @@ import { Theme, Back, Help } from "theme.slint";
 import { Btn, IconBtn, Icon, Icons, Muted } from "parts.slint";
 import { Center, CenterPage } from "center-state.slint";
 import { CenterSigns } from "center-pages.slint";
-import { BearJournal } from "bear-center.slint";
-import { Lamps } from "theme.slint";
 import { HiveBackdrop } from "hive.slint";
 
 component Tool inherits IconBtn {
@@ -13,12 +11,12 @@ component Tool inherits IconBtn {
     paint: root.highlighted ? Theme.soft : transparent;
 }
 
-// One of the four sections, in the left column or in the bar under the page
+// One of the two sections, in the left column or in the bar under the page
 export component CenterTab inherits Rectangle {
     in property <int> index;
     in property <bool> below;
     private property <bool> chosen: Center.section == root.index;
-    private property <string> title: root.index == 0 ? @tr("Overview") : root.index == 1 ? @tr("Grin network") : root.index == 2 ? @tr("Routes") : @tr("Journal");
+    private property <string> title: root.index == 0 ? @tr("Connection") : @tr("Network and journal");
     callback clicked();
     height: root.below ? 58px : 48px;
     min-width: 0px;
@@ -31,7 +29,7 @@ export component CenterTab inherits Rectangle {
     background: root.chosen && !root.below ? Theme.card : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
     focus := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.clicked(); return accept; } return reject; } }
     hit := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    private property <string> sign: root.index == 0 ? CenterSigns.home : root.index == 1 ? Icons.relay : root.index == 2 ? CenterSigns.routes : Icons.file-text;
+    private property <string> sign: root.index == 0 ? CenterSigns.routes : CenterSigns.nodes;
     if root.below: VerticalLayout {
         alignment: center; spacing: 4px; padding-left: 2px; padding-right: 2px;
         HorizontalLayout { alignment: center; Icon { size: 20px; sign: root.sign; tint: root.chosen ? Theme.accent : Theme.muted; } }
@@ -44,14 +42,6 @@ export component CenterTab inherits Rectangle {
     }
 }
 
-component Fact inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> value;
-    height: 34px; spacing: 8px;
-    Text { text: root.name; color: Theme.muted; font-size: 13px; vertical-alignment: center; }
-    Text { text: root.value; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
-}
-
 // Only the body scrolls. The sections and the way out stay reachable.
 export component CenterFrame inherits Rectangle {
     in property <bool> masked;
@@ -59,17 +49,14 @@ export component CenterFrame inherits Rectangle {
     in property <string> network;
     in property <string> help-title;
     in property <string> help-text;
-    out property <length> map-room: body.visible-height - 82px;
     callback toggle-mask();
     callback go-back();
     callback close();
     private property <bool> narrow: root.width < 680px;
     private property <bool> wide: root.width >= 960px;
     private property <length> left: root.narrow ? 0px : root.wide ? 212px : 184px;
-    // tables and editors need the width
-    private property <bool> broad: Center.page == CenterPage.nodes || Center.page == CenterPage.profile || Center.page == CenterPage.checks || Center.by-hand;
-    private property <bool> summary: root.wide && (root.width >= 1480px || !root.broad);
-    private property <length> right: root.summary ? 276px : 0px;
+    // tables and editors need the width, and a line of a service is read across
+    private property <length> most: Center.by-hand ? 1180px : Center.page == CenterPage.overview ? 900px : 720px;
     private property <int> serial;
     private property <int> ask: Back.ask;
     private property <int> go: Back.go;
@@ -97,12 +84,12 @@ export component CenterFrame inherits Rectangle {
     }
     if !root.narrow: VerticalLayout {
         x: 0px; y: bar.height; width: root.left; padding: 14px; padding-top: 20px; spacing: 6px; alignment: start;
-        for i in 4: CenterTab { index: i; clicked => { root.section(i); } }
+        for i in 2: CenterTab { index: i; clicked => { root.section(i); } }
     }
-    function section(i: int) { Center.go(i == 0 ? CenterPage.overview : i == 1 ? CenterPage.grin : i == 2 ? CenterPage.routes : CenterPage.journal); }
+    function section(i: int) { Center.go(i == 0 ? CenterPage.overview : CenterPage.grin); }
     body := ScrollView {
         x: root.left; y: bar.height;
-        width: root.width - root.left - root.right;
+        width: root.width - root.left;
         height: max(0px, root.height - bar.height - below.height);
         horizontal-scrollbar-policy: always-off;
         content-width: self.visible-width;
@@ -113,34 +100,11 @@ export component CenterFrame inherits Rectangle {
             height: self.preferred-height;
             padding-top: root.narrow ? 16px : 24px;
             padding-bottom: 20px;
-            padding-left: max(root.narrow ? 14px : 18px, (body.visible-width - (root.broad ? 1180px : 640px)) / 2);
+            padding-left: max(root.narrow ? 14px : 18px, (body.visible-width - root.most) / 2);
             padding-right: self.padding-left;
             spacing: 10px;
             @children
         }
-    }
-    if root.summary: VerticalLayout {
-        x: root.width - root.right; y: bar.height; width: root.right; padding: 16px; padding-top: 24px; spacing: 14px; alignment: start;
-        Rectangle {
-            background: Theme.card; border-radius: Theme.corner(14px); border-width: 1px; border-color: Theme.frame;
-            VerticalLayout {
-                padding: 14px;
-                Text { text: @tr("This session") + " · " + root.network; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
-                Rectangle { height: 6px; }
-                Fact { name: @tr("Nodes"); value: Center.nodes == "" ? "—" : Center.nodes; }
-                Fact { name: @tr("Block"); value: Center.checked-height == "" ? "—" : Center.checked-height; }
-                Fact { name: @tr("Messages to people"); value: Center.mail == 4 ? "GlauxMail" : Center.relays == 4 ? "Nostr" : Center.word(Center.contacts); }
-                Fact { name: "Tor"; value: Lamps.tor; }
-            }
-        }
-        Text { text: @tr("Last events"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
-        if BearJournal.history.length == 0: Muted { text: @tr("No events"); }
-        for i in min(4, BearJournal.history.length): VerticalLayout {
-            spacing: 2px;
-            Muted { text: BearJournal.history[i].when; font-size: 12px; }
-            Text { text: BearJournal.history[i].source + " · " + BearJournal.history[i].text; color: Theme.text; font-size: 13px; wrap: word-wrap; }
-        }
-        if Center.section != 3: Btn { size: S; wrap-label: true; text: @tr("Open the journal"); clicked => { Center.go(CenterPage.journal); } }
     }
     below := Rectangle {
         height: root.narrow ? 64px : 0px; visible: root.narrow;
@@ -148,7 +112,7 @@ export component CenterFrame inherits Rectangle {
         Rectangle { y: 0px; height: 1px; background: Theme.line; }
         if root.narrow: HorizontalLayout {
             padding: 3px; spacing: 2px;
-            for i in 4: CenterTab { index: i; below: true; clicked => { root.section(i); } }
+            for i in 2: CenterTab { index: i; below: true; clicked => { root.section(i); } }
         }
     }
 }

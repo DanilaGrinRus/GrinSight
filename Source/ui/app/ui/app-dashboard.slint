@@ -8,9 +8,8 @@ import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
 import { Center, CenterPage } from "center-state.slint";
-import { CenterOverview, CenterGrin, CenterChain, CenterRoutes, CenterDelivery, CenterForks, CenterQuality, CenterReport, CenterJournalLinks, CenterGeography } from "center-pages.slint";
-import { RouteProfiles } from "route-profiles.slint";
-import { BearMap, BearLog } from "bear-center.slint";
+import { CenterOverview, CenterTiles, CenterChecks, CenterChain, CenterForks, CenterQuality, CenterReport, CenterGeography } from "center-pages.slint";
+import { BearLog } from "bear-center.slint";
 import { TorMenu, BearBridges, BearRelays } from "bear-transport.slint";
 // The main window of the desktop layout (Dashboard). Moved out of app.slint unchanged (0.5.3).
 
@@ -31,7 +30,7 @@ import { Marketplace } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { HeldToggle, HeldParts, ReplyExpired, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore, PhoneRow } from "app-status.slint";
-import { ConversationState, RequisitesCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
+import { ConversationState, RequisitesCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
 import { Meet } from "meet.slint";
@@ -143,7 +142,7 @@ export component Dashboard inherits Rectangle {
     // Revealing bridges or the map never opts into revealing Grin peers.
     private property <bool> peers-masked: true;
     private property <CenterPage> center-page: Center.page;
-    changed center-page => { if root.center-page != CenterPage.nodes { root.peers-masked = true; } }
+    changed center-page => { if root.center-page != CenterPage.grin { root.peers-masked = true; } }
     private property <bool> some-direct: !ConnectionCheck.sync-over-tor
         || (root.nostr-on && (ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"))
         || (Marketplace.board-enabled && Marketplace.board-route == "direct")
@@ -169,12 +168,11 @@ export component Dashboard inherits Rectangle {
     // a request for one service's permission opens the place where it is given
     private property <int> center-asked: Marketplace.center-service;
     changed center-asked => { root.show-asked(); }
-    function show-asked() { if root.link-open && Marketplace.center-service != 0 { Center.go(CenterPage.profile); } }
+    function show-asked() { if root.link-open && Marketplace.center-service != 0 { Center.go(CenterPage.overview); } }
     private property <string> online-title: @tr("How the wallet goes online");
-    private property <string> online-help: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
-        + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. The wallet finds them by itself; you can also add your own.")
-        + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
-        + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
+    private property <string> online-help: @tr("Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address.")
+        + "\n\n" + @tr("Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either.")
+        + "\n\n" + @tr("If Tor is blocked, press “Check”: the wallet looks for a way by itself.");
     function set-up() { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
     in-out property <[PeerRow]> peer-rows;
     in-out property <bool> peer-busy;
@@ -1091,26 +1089,30 @@ export component Dashboard inherits Rectangle {
     // the chain process answers from its memory: no node is asked because of this
     Timer {
         interval: 4s;
-        running: root.link-open && !root.peer-busy && (Center.page == CenterPage.overview || Center.page == CenterPage.grin || Center.page == CenterPage.chain || Center.page == CenterPage.forks || Center.page == CenterPage.geography);
+        running: root.link-open && !root.peer-busy && (Center.page == CenterPage.overview || Center.page == CenterPage.chain || Center.page == CenterPage.forks || Center.page == CenterPage.geography);
         triggered => { root.peer-refresh(false, false); }
     }
     if Lamps.tor-open: TouchArea { clicked => { Lamps.tor-open = false; } }
     if Lamps.tor-open: tor-card := TorCard {
         address-good: root.addr-good;
+        masked: root.masked; address: root.address-full; addr-tone: root.addr-tone; ready: root.settled; progress: root.verified;
+        tor-on: root.tor-on; nostr-on: root.nostr-on;
+        switch-tor(on) => { root.switch-tor(on); }
+        switch-nostr(on) => { root.switch-nostr(on); }
         drop-shadow-blur: 28px;
         drop-shadow-color: Theme.cast-panel;
-        width: min(340px, root.width - 24px);
+        width: min(380px, root.width - 24px);
         height: self.preferred-height;
         x: clamp(TorPlace.x - root.absolute-position.x, 12px, root.width - self.width - 12px);
         y: TorPlace.y - root.absolute-position.y;
-        to-center => { root.link-open = true; }
+        to-center(page) => { root.link-open = true; Center.go(page); }
     }
     if root.link-open: connection-window := CenterFrame {
         network: root.network;
-        masked: Center.page == CenterPage.nodes ? root.peers-masked : root.masked;
-        has-mask: Center.page == CenterPage.nodes || Center.page == CenterPage.tor || Center.page == CenterPage.nostr || Center.page == CenterPage.profile;
+        masked: Center.page == CenterPage.grin ? root.peers-masked : root.masked;
+        has-mask: Center.page == CenterPage.grin || Center.page == CenterPage.tor || Center.page == CenterPage.nostr || Center.page == CenterPage.overview;
         toggle-mask => {
-            if Center.page == CenterPage.nodes { root.peers-masked = !root.peers-masked; }
+            if Center.page == CenterPage.grin { root.peers-masked = !root.peers-masked; }
             else { root.masked = !root.masked; }
         }
         help-title: root.online-title;
@@ -1118,103 +1120,59 @@ export component Dashboard inherits Rectangle {
         go-back => { if !Center.back() { root.link-open = false; } }
         close => { root.link-open = false; }
         if Center.page == CenterPage.overview: center-overview := CenterOverview {
-            tor: root.tor-state; room: connection-window.map-room + 82px;
-            problems: root.active-problems;
+            masked: root.masked; address: root.address-full; addr-tone: root.addr-tone; ready: root.settled; progress: root.verified;
+            tor-on: root.tor-on; nostr-on: root.nostr-on; route-warning: root.route-warning; problems: root.active-problems;
+            switch-tor(on) => { root.switch-tor(on); }
+            switch-nostr(on) => { root.switch-nostr(on); }
             open-problems => { root.link-open = false; root.open(19); }
             open-payments => { root.link-open = false; root.open(21); }
             write-words => { root.link-open = false; root.open(4); }
+            setup => { root.set-up(); }
         }
-        if Center.page == CenterPage.grin: CenterGrin { }
+        if Center.page == CenterPage.grin: VerticalLayout {
+            spacing: 16px;
+            CenterTiles { }
+            BearPeers {
+                open-service(index) => { Center.go(index == 1 ? CenterPage.tor : CenterPage.nostr); }
+                rows: root.peer-rows; hidden-addresses: root.peers-masked;
+                toggle-mask => { root.peers-masked = !root.peers-masked; }
+                min-rate <=> root.peer-min-rate; max-delay <=> root.peer-max-delay;
+                sort-key <=> root.peer-sort-key; busy: root.peer-busy; status: root.peer-status;
+                refresh(replace, reveal) => { root.peer-refresh(replace, reveal); }
+            }
+            BearLog {
+                details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
+            }
+            HorizontalLayout { alignment: start; center-report := Btn { size: S; wrap-label: true; text: @tr("Report without personal data"); clicked => { Center.go(CenterPage.report); } } }
+        }
         if Center.page == CenterPage.chain: CenterChain {
             details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
         }
         if Center.page == CenterPage.forks: CenterForks { open-payments => { root.link-open = false; root.open(21); } }
         if Center.page == CenterPage.geography: CenterGeography { }
-        if Center.page == CenterPage.routes: CenterRoutes { tor: root.tor-state; setup => { root.set-up(); } }
-        if Center.page == CenterPage.delivery: CenterDelivery { }
         if Center.page == CenterPage.tor: BearBridges {
             masked: root.masked; on: root.tor-on;
             requested <=> root.requested-method;
             change-power => { ConnectionCheck.tor-menu = true; }
             reveal => { root.masked = false; }
-            map => { Center.go(CenterPage.profile); }
+            map => { Center.go(CenterPage.overview); }
         }
         if Center.page == CenterPage.nostr: BearRelays {
             masked: root.masked; on: root.nostr-on;
             change-power => { root.switch-nostr(!root.nostr-on); }
             reveal => { root.masked = false; }
             groups => { root.link-open = false; Groups.view = 0; Groups.open = true; }
-            route => { Center.go(CenterPage.profile); }
-        }
-        if Center.page == CenterPage.nodes: BearPeers {
-            open-service(index) => { Center.go(index == 1 ? CenterPage.tor : CenterPage.nostr); }
-            rows: root.peer-rows; hidden-addresses: root.peers-masked;
-            toggle-mask => { root.peers-masked = !root.peers-masked; }
-            min-rate <=> root.peer-min-rate; max-delay <=> root.peer-max-delay;
-            sort-key <=> root.peer-sort-key; busy: root.peer-busy; status: root.peer-status;
-            refresh(replace, reveal) => { root.peer-refresh(replace, reveal); }
+            route => { Center.go(CenterPage.overview); }
         }
         if Center.page == CenterPage.quality: CenterQuality { }
         if Center.page == CenterPage.report: CenterReport { }
-        if Center.page == CenterPage.journal: CenterJournalLinks { }
-        if Center.page == CenterPage.journal: BearLog {
-            details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
-        }
         if Center.page == CenterPage.points: GszkrPanel { }
-        if Center.page == CenterPage.profile || Center.page == CenterPage.checks: VerticalLayout {
-            spacing: 8px;
-            if Center.page == CenterPage.profile: VerticalLayout {
-                spacing: 10px;
-                if Marketplace.center-service != 0: Muted {
-                    wrap: word-wrap;
-                    text: Marketplace.center-service == 2
-                        ? @tr("Without Tor, OrkoSwap and your internet provider see your device's address.")
-                        : @tr("Without Tor, the relay sees your device's address.");
-                }
-                RouteProfiles { }
-                center-map := BearMap {
-                    room: connection-window.map-room;
-                    masked: root.masked; network: root.network; address: root.address-full;
-                    addr-tone: root.addr-tone; ready: root.settled; progress: root.verified;
-                    inspect(i) => {
-                        if i == 0 || i == 6 { Center.go(CenterPage.tor); }
-                        else if i == 1 { Center.go(CenterPage.nostr); }
-                        else if i == 3 || i == 7 { Center.go(CenterPage.nodes); }
-                        else if i == 4 && Glaux.available { root.link-open = false; Glaux.open(); }
-                        else if i == 2 || i == 5 { root.link-open = false; Marketplace.open-service(i == 2 ? 2 : 1); }
-                        else { Center.go(CenterPage.checks); }
-                    }
-                }
-            }
-            if root.route-warning: Muted { text: Theme.caution + @tr("Check the selected route before continuing."); color: Theme.warn; wrap: word-wrap; }
-            if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
-            if ConnectionCheck.searching: Muted { text: @tr("Looking for Tor") + ". " + @tr("You can close this window: the search goes on."); wrap: word-wrap; }
-            if !ConnectionCheck.searching && Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; wrap: word-wrap; }
-            if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; wrap: word-wrap; }
-            // The two lamps are the tiles of Tor and Nostr inside the card
-            if Center.page == CenterPage.checks: network-overview := LinkCard {
-                panel-width: parent.width;
-                height: self.natural-height;
-                ready: root.center-ready;
-                readiness: root.center-status;
-                search-progress: root.search-progress;
-                stage-columns: self.panel-width >= 412px ? 2 : 1;
-                tor-tone: root.tor-tone;
-                tx-tone: root.tx-tone;
-                addr-tone: root.addr-tone;
-                stages: root.sync-stages;
-                rest: root.sync-rest;
-                tor-on: root.tor-on;
-                nostr-on: root.nostr-on;
-                switch-tor(v) => { root.switch-tor(v); }
-                switch-nostr(v) => { root.switch-nostr(v); }
-                tor-line: root.tor-line;
-                link-good: root.link-good;
-                tx-line: root.tx-line;
-                addr-line: root.addr-line;
-                bridges => { Center.go(CenterPage.tor); }
-                relays => { Center.go(CenterPage.nostr); }
-            }
+        if Center.page == CenterPage.checks: network-overview := CenterChecks {
+            ready: root.center-ready; readiness: root.center-status; search-progress: root.search-progress;
+            stages: root.sync-stages; rest: root.sync-rest;
+            tor-line: root.tor-line; tx-line: root.tx-line; addr-line: root.addr-line;
+            tor-tone: root.tor-tone; tx-tone: root.tx-tone; addr-tone: root.addr-tone;
+            details => { ConnectionCheck.back-to-center = true; root.link-open = false; root.open(15); }
         }
     }
     if ConnectionCheck.tor-menu: TorMenu {

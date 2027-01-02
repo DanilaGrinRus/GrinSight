@@ -141,28 +141,24 @@ struct TorMark: View {
                 Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(ink).accessibilityHidden(true)
                 Text(said).font(.headline)
             }
-            if let connection = session.connection, !connection.isPending {
-                if tone != .off {
-                    Line(L("The way to Tor"), Say.way(connection))
-                    Line(L("Your address"), tone == .works ? L("reachable") : tone == .coming ? L("connecting") : L("not reachable yet"))
-                }
-                Line(L("Messages"), tone == .off || connection.nostrDirect ? L("directly") : L("via Tor"))
-                Line(L("Blocks"), tone != .off && connection.syncOverTor ? L("via Tor") : L("directly"))
-            }
+            if let connection = session.connection, !connection.isPending, tone != .off { Line(L("The way to Tor"), Say.way(connection)) }
+            ServiceLines(brief: true) { leave(to: $0) }
             HStack {
                 if tone != .off, !session.tor.options.ways.isEmpty {
-                    Button(L("Check")) { leave(); session.tor.check(setup: false) }.disabled(session.tor.isRunning)
+                    Button(L("Check")) { leave(to: .overview); session.tor.check(setup: false) }.disabled(session.tor.isRunning)
                 }
-                Button(L("Connection")) { leave() }
+                Button(L("Network center")) { leave(to: .overview) }
             }
         }
         .padding(16)
-        .frame(minWidth: 300)
+        .frame(width: 460)
     }
 
-    /// The check and the choices are shown on the page of the connection.
-    private func leave() {
+    /// The check is shown on the page of the connection. `nil`: a window of the service is open.
+    private func leave(to page: CenterPage?) {
         isOpen = false
+        guard let page else { return }
+        session.centerPage = page
         session.page = .connection
     }
 }

@@ -13,6 +13,8 @@ export struct ContactEndpoint {
     key: string, glaux: bool, nostr: bool, chat-down: bool, peer: int, address: string, unread: int,
     // the key of another entry of the same person, which may be joined with this one
     joins: string,
+    // another entry that looks like the same person, by its name: only the owner can tell
+    perhaps: string,
 }
 
 export struct LinkChoice {
@@ -40,6 +42,7 @@ export global ContactRoutes {
     in-out property <bool> joining;
     in-out property <string> join-error;
     public pure function joinable(i: int) -> bool { return i >= 0 && i < self.rows.length && self.rows[i].joins != ""; }
+    public pure function perhaps(i: int) -> string { return i >= 0 && i < self.rows.length && self.rows[i].joins == "" ? self.rows[i].perhaps : ""; }
     callback goblin();
     in-out property <int> book-action;
     public pure function complete(i: int, fallback: bool) -> bool {

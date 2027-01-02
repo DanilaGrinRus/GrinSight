@@ -21,3 +21,4 @@ fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
 fly-ui-part-snowscene = { path = "../part-snowscene" }
 fly-ui-part-textbox = { path = "../part-textbox" }
+fly-ui-part-way-root-1-3 = { path = "../part-way-root-1-3" }

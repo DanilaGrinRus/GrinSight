@@ -1,0 +1,236 @@
+// The services of the wallet, one in a line: what it is, how it does, how it has
+// done lately, and the way it goes, which is changed right here. The same lines
+// are in the network center and in the small card of the main page.
+import { Theme, Lamps, Glaux, Device } from "theme.slint";
+import { Icon, Icons, Muted } from "parts.slint";
+import { ConnectionCheck } from "connection-state.slint";
+import { Marketplace } from "marketplace.slint";
+import { ModuleHealth } from "bear-center.slint";
+import { WordsFirst } from "words-first.slint";
+import { Center, CenterPage } from "center-state.slint";
+
+// kind: 0 off, 1 Tor, 2 directly, 3 I2P, 4 I2P and directly
+struct WayRow { kind: int, enabled: bool }
+
+component Way inherits Rectangle {
+    in property <int> kind;
+    in property <string> of;
+    in property <bool> chosen;
+    in property <bool> enabled: true;
+    callback clicked();
+    private property <string> text: root.kind == 1 ? "Tor" : root.kind == 2 ? @tr("Direct") : root.kind == 3 ? "I2P" : root.kind == 4 ? "I2P + IP" : @tr("Off");
+    private property <color> ink: root.kind == 1 ? Theme.route-tor-soft : root.kind == 2 || root.kind == 4 ? Theme.route-direct-soft : Theme.text;
+    function press() { if root.enabled && !root.chosen { root.clicked(); } }
+    height: Device.phone ? 44px : 30px;
+    min-width: max(44px, label.preferred-width + 16px);
+    border-radius: Theme.corner(8px); border-width: 1px;
+    border-color: keys.has-focus ? Theme.accent : root.chosen ? root.ink.with-alpha(0.5) : Theme.muted.with-alpha(0.35);
+    background: root.chosen ? root.ink.with-alpha(0.16) : hit.has-hover && root.enabled ? Theme.soft : transparent;
+    accessible-role: button; accessible-label: root.of + " · " + root.text;
+    accessible-enabled: root.enabled; accessible-checkable: true; accessible-checked: root.chosen;
+    accessible-action-default => { root.press(); }
+    keys := FocusScope { enabled: root.enabled; key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.press(); return accept; } return reject; } }
+    hit := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.press(); } }
+    label := Text {
+        text: root.text; color: root.chosen ? root.ink : root.enabled ? Theme.muted : Theme.disabled-fg;
+        font-size: 13px; font-weight: root.chosen ? 700 : 500; horizontal-alignment: center; vertical-alignment: center;
+    }
+}
+
+// How a service did over the chosen period, as one thin line
+export component Strip inherits Rectangle {
+    in property <[int]> cells;
+    in property <string> says;
+    height: 8px; border-radius: 4px; clip: true; background: Theme.line;
+    accessible-role: AccessibleRole.image; accessible-label: root.says;
+    for state[i] in root.cells: Rectangle {
+        x: root.width * i / root.cells.length; width: root.width / root.cells.length + 1phx;
+        background: state == 3 ? Theme.state-ok : state == 4 ? Theme.warn : state == 2 ? Theme.accent.with-alpha(0.55) : state == 1 ? Theme.muted.with-alpha(0.45) : transparent;
+    }
+}
+
+export component ServiceRow inherits Rectangle {
+    in property <string> sign;
+    in property <string> title;
+    in property <string> note;
+    in property <string> says;
+    // 1 works, 2 needs attention, else plain
+    in property <int> tone;
+    in property <int> track: -1;
+    in property <[WayRow]> ways;
+    in property <int> way;
+    in property <bool> brief;
+    in property <bool> last;
+    callback open();
+    callback choose(int);
+    private property <bool> wide: root.width >= 600px;
+    private property <bool> watched: root.track >= 0 && root.track < Center.quality.length && !root.brief;
+    private property <string> breaks: !root.watched || root.way == 0 ? "" : Center.quality[root.track].breaks == 0 ? @tr("No breaks") : @tr("Breaks: {}", Center.quality[root.track].breaks);
+    private property <color> ink: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.warn : Theme.muted;
+    height: body.preferred-height;
+    name-part := Rectangle {
+        // the words lead on, the ways beside them do not
+        x: 0px; y: 0px; width: root.wide ? root.width - ways-wide.width - 8px : root.width; height: root.wide ? root.height : 52px;
+        border-radius: Theme.corner(10px); background: hit.has-hover || keys.has-focus ? Theme.soft : transparent;
+        accessible-role: button; accessible-label: root.title + " " + root.says;
+        accessible-action-default => { root.open(); }
+        keys := FocusScope { key-pressed(event) => { if event.text == Key.Return || event.text == " " { root.open(); return accept; } return reject; } }
+        hit := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    }
+    body := VerticalLayout {
+        width: root.width; padding-top: root.brief ? 6px : 11px; padding-bottom: root.brief ? 6px : 11px; spacing: 8px;
+        HorizontalLayout {
+            spacing: 12px; padding-left: 4px;
+            VerticalLayout { alignment: center; Icon { size: 20px; sign: root.sign; tint: Theme.muted; } }
+            VerticalLayout {
+                alignment: center; spacing: 2px; min-width: 0px; horizontal-stretch: 1; preferred-width: 1px;
+                Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                if root.wide && root.note != "": Muted { text: root.note; font-size: 13px; wrap: no-wrap; overflow: elide; }
+                if !root.wide: Text { text: root.says + (root.breaks != "" ? " · " + root.breaks : ""); color: root.ink; font-size: 13px; overflow: elide; }
+            }
+            if root.wide: VerticalLayout {
+                alignment: center; spacing: 5px; min-width: 0px; horizontal-stretch: 1; preferred-width: 1px;
+                if root.watched: Strip { cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks; }
+                Text { text: root.says + (root.breaks != "" ? " · " + root.breaks : ""); color: root.ink; font-size: 13px; overflow: elide; }
+            }
+            if root.wide: Rectangle { width: ways-wide.width; }
+        }
+        if !root.wide && root.watched: Strip { cells: Center.quality[root.track].cells; says: root.title + ": " + root.breaks; }
+        if !root.wide: HorizontalLayout {
+            spacing: 6px; alignment: start;
+            for w in root.ways: Way { kind: w.kind; of: root.title; chosen: w.kind == root.way; enabled: w.enabled; clicked => { root.choose(w.kind); } }
+        }
+    }
+    ways-wide := HorizontalLayout {
+        visible: root.wide; x: root.width - self.width; y: (root.height - self.height) / 2; width: root.wide ? max(self.preferred-width, 190px) : 0px; height: 30px;
+        if root.wide: HorizontalLayout {
+            // as wide in every row, so that the lines of quality stand in one column
+            spacing: 5px; alignment: start;
+            for w in root.ways: Way { kind: w.kind; of: root.title; chosen: w.kind == root.way; enabled: w.enabled; clicked => { root.choose(w.kind); } }
+        }
+    }
+    if !root.last: Rectangle { y: root.height - 1px; height: 1px; background: Theme.line; }
+}
+
+export component ServiceList inherits VerticalLayout {
+    in property <bool> brief;
+    in property <bool> masked;
+    in property <string> address;
+    in property <int> addr-tone;
+    in property <bool> ready;
+    in property <string> progress;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    callback switch-tor(bool);
+    callback switch-nostr(bool);
+    // a page of this center, or a window of the service itself: 1 GlauxMail, 2 the exchange, 5 the board
+    callback page(CenterPage);
+    callback service(int);
+
+    private property <bool> tor-used: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
+    private property <bool> settled: !ConnectionCheck.pending && !ConnectionCheck.busy;
+
+    private property <bool> address-up: root.tor-used && root.addr-tone == 1;
+    private property <string> address-says: !ConnectionCheck.uses-tor || root.addr-tone == 0 ? @tr("Off") : ConnectionCheck.pending ? @tr("Not checked")
+        : root.address-up && WordsFirst.due ? @tr("First write down your words") : root.address-up ? @tr("Listening")
+        : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
+
+    private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused;
+    private property <bool> mail-ready: root.mail-on && Glaux.known && Glaux.problem == ""
+        && (Glaux.i2p-ready || (Glaux.route != "i2p" && Glaux.punch == "ready"));
+    private property <int> mail-way: !root.mail-on ? 0 : Glaux.route == "i2p" ? 3 : Glaux.route == "auto" ? 4 : 2;
+    private property <string> mail-says: ConnectionCheck.glaux-paused ? @tr("Paused by profile")
+        : !Glaux.available || !Glaux.known ? @tr("Unavailable") : !root.mail-on ? (Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Off"))
+        : Glaux.problem != "" ? @tr("Check status")
+        : Glaux.route != "direct" ? Glaux.i2p-status
+        : root.mail-ready ? @tr("UDP ready")
+        : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
+        : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
+
+    private property <int> chat-way: !root.nostr-on || ConnectionCheck.pending ? 0 : Lamps.nostr-configured == "direct" ? 2 : Lamps.nostr-configured == "socks5" ? -1 : 1;
+    private property <string> chat-says: !root.nostr-on ? @tr("Off") : ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr;
+
+    private property <int> sync-way: ConnectionCheck.chain-pending ? -1 : ConnectionCheck.sync-over-tor && !ConnectionCheck.pending ? 1 : 2;
+    private property <bool> sync-ready: !ConnectionCheck.chain-pending && root.ready && Lamps.chain-verified && Center.headline != 1;
+    private property <string> sync-says: ConnectionCheck.chain-pending ? @tr("Not checked") : !Lamps.chain-running ? @tr("No connection")
+        : Center.headline == 1 ? @tr("Out of date")
+        : root.progress == "" || (root.ready && !Lamps.chain-verified) ? @tr("Checking…")
+        : root.sync-ready && Center.checked-height != "" ? @tr("Checked block") + " " + Center.checked-height : root.progress;
+
+    private property <int> board-way: !Marketplace.board-enabled ? 0 : Marketplace.board-route == "tor" ? 1 : 2;
+    private property <int> exchange-way: !Marketplace.exchange-enabled ? 0 : Marketplace.exchange-route == "tor" ? 1 : 2;
+
+    // who learns the address of this device, by name
+    pure function also(names: string, one: string, is: bool) -> string { return !is ? names : names == "" ? one : names + ", " + one; }
+    out property <string> seen-by: root.also(root.also(root.also(root.also(root.also("", @tr("Grin nodes"), root.sync-way == 2 && Lamps.chain-running),
+        @tr("Nostr relays"), root.chat-way == 2), "GlauxMail", root.mail-way == 2 || root.mail-way == 4),
+        @tr("Board"), Marketplace.board-available && root.board-way == 2), "OrkoSwap", Marketplace.exchange-available && root.exchange-way == 2);
+
+    function mail(kind: int) {
+        // Nothing of I2P shows the address. What does is asked about in its own window.
+        if kind == 0 { Glaux.configure(false, Glaux.listen, Glaux.advertise, Glaux.route); }
+        else if kind == 3 && Glaux.known && !ConnectionCheck.glaux-paused { Glaux.configure(true, "", "", "i2p"); }
+        else { root.service(1); }
+    }
+    function chat(kind: int) {
+        if kind == 0 { root.switch-nostr(false); return; }
+        if !root.nostr-on { root.switch-nostr(true); }
+        if (kind == 2) != (Lamps.nostr-configured == "direct") { ConnectionCheck.choose-nostr(kind == 2); }
+    }
+    function module(id: int, kind: int) {
+        if kind == 0 { ConnectionCheck.disable-service(id); } else { ConnectionCheck.set-module-route(id, kind == 2, kind == 2); }
+    }
+
+    ServiceRow {
+        brief: root.brief; track: 1;
+        sign: "M 4 8 V 6 Q 4 4 6 4 H 17 V 8 M 4 8 H 20 V 20 H 4 Z M 20 12 H 14 V 16 H 20";
+        title: @tr("Address payments"); note: root.masked || root.address == "" ? @tr("Your grin1 address") : root.address;
+        says: root.address-says; tone: root.address-up && !WordsFirst.due ? 1 : root.tor-used && root.addr-tone == 2 ? 2 : 0;
+        ways: [{ kind: 1, enabled: !ConnectionCheck.busy }, { kind: 0, enabled: !ConnectionCheck.busy }];
+        way: ConnectionCheck.uses-tor || root.tor-on ? 1 : 0;
+        choose(kind) => { if kind == 1 { root.switch-tor(true); } else { ConnectionCheck.tor-menu = true; } }
+        open => { root.page(CenterPage.tor); }
+    }
+    if Glaux.available: ServiceRow {
+        brief: root.brief; track: 2; sign: Icons.send; title: "GlauxMail"; note: @tr("The main way to contacts");
+        says: root.mail-says; tone: root.mail-ready ? 1 : root.mail-on && (Glaux.problem != "" || Glaux.i2p-failed) ? 2 : 0;
+        ways: [{ kind: 3, enabled: !Glaux.busy }, { kind: Glaux.route == "auto" ? 4 : 2, enabled: !Glaux.busy }, { kind: 0, enabled: !Glaux.busy }];
+        way: root.mail-way;
+        choose(kind) => { root.mail(kind); }
+        open => { root.service(1); }
+    }
+    ServiceRow {
+        brief: root.brief; track: 3; sign: Icons.relay; title: "Nostr"; note: @tr("The spare way to contacts");
+        says: root.chat-says; tone: root.chat-way == 0 ? 0 : Lamps.nostr-tone == 1 ? 1 : Lamps.nostr-tone == 2 ? 2 : 0;
+        ways: [{ kind: 1, enabled: root.settled && root.tor-used }, { kind: 2, enabled: root.settled }, { kind: 0, enabled: root.settled }];
+        way: root.chat-way;
+        choose(kind) => { root.chat(kind); }
+        open => { root.page(CenterPage.nostr); }
+    }
+    ServiceRow {
+        brief: root.brief; track: 0; sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9";
+        title: @tr("Blocks"); note: Center.median == "" ? @tr("Grin nodes") : @tr("Grin nodes") + " · " + @tr("{} ms", Center.median);
+        says: root.sync-says; tone: root.sync-ready ? 1 : !ConnectionCheck.chain-pending && (!Lamps.chain-running || Center.headline == 1) ? 2 : 0;
+        ways: [{ kind: 1, enabled: root.settled && root.tor-used }, { kind: 2, enabled: root.settled }];
+        way: root.sync-way;
+        last: !Marketplace.board-available && !Marketplace.exchange-available;
+        choose(kind) => { ConnectionCheck.choose-sync(kind == 1); }
+        open => { root.page(CenterPage.grin); }
+    }
+    if Marketplace.board-available: ServiceRow {
+        brief: root.brief; track: 4; sign: Icons.file-text; title: @tr("Board"); note: @tr("Listings and people");
+        says: ModuleHealth.board; tone: ModuleHealth.board-read ? 1 : ModuleHealth.board-trouble ? 2 : 0;
+        ways: [{ kind: 1, enabled: root.settled && root.tor-used && !Marketplace.board-busy }, { kind: 2, enabled: root.settled && !Marketplace.board-busy }, { kind: 0, enabled: root.settled && !Marketplace.board-busy }];
+        way: root.board-way; last: !Marketplace.exchange-available;
+        choose(kind) => { root.module(5, kind); }
+        open => { root.service(5); }
+    }
+    if Marketplace.exchange-available: ServiceRow {
+        brief: root.brief; track: 5; sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20"; title: "OrkoSwap"; note: @tr("Exchange");
+        says: ModuleHealth.exchange; tone: ModuleHealth.exchange-read ? 1 : ModuleHealth.exchange-trouble ? 2 : 0;
+        ways: [{ kind: 1, enabled: root.settled && root.tor-used && !Marketplace.exchange-busy }, { kind: 2, enabled: root.settled && !Marketplace.exchange-busy }, { kind: 0, enabled: root.settled && !Marketplace.exchange-busy }];
+        way: root.exchange-way; last: true;
+        choose(kind) => { root.module(2, kind); }
+        open => { root.service(2); }
+    }
+}

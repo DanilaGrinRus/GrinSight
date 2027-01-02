@@ -57,9 +57,6 @@ msgstr "2 小时前"
 msgid "A"
 msgstr "A"
 
-msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "淡色圆圈表示未开始，圆圈表示进行中，实心标记表示完成，警示色表示需要您留意。"
-
 #. runtime
 msgid "A message is at most 2000 bytes"
 msgstr "一条消息最多 2000 字节"
@@ -1304,9 +1301,6 @@ msgstr "好的，马上发送"
 
 msgid "Switch Tor off for all payments"
 msgstr "关闭所有付款的 Tor"
-
-msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "要开启 Tor 吗？设置会立即生效，Tor 启动需要一点时间。"
 
 msgid "Switch off"
 msgstr "关闭"
@@ -2819,9 +2813,6 @@ msgstr "这也会投递待处理的 Slatepack 消息。交易向 Grin 网络广�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "代理负责解析中继名称，并能看到您的 IP 地址。"
 
-msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
-msgstr "自动投递不可用时，请选择 Nostr 连接或手动传递 Slatepack。"
-
 msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
 msgstr "Tor 已关闭或连接尚未确认。可以立即手动传递 Slatepack，也可以选择 Nostr 连接。"
 
@@ -3367,9 +3358,6 @@ msgstr "无法打开此档案。请重新查找。"
 msgid "Check files"
 msgstr "检查文件"
 
-msgid "Hide routes"
-msgstr "隐藏连接路径"
-
 msgid "Hide the message key QR code"
 msgstr "隐藏消息密钥二维码"
 
@@ -3383,9 +3371,6 @@ msgstr "交易"
 
 msgid "QR code for the message key"
 msgstr "消息密钥二维码"
-
-msgid "Show routes"
-msgstr "显示连接路径"
 
 msgid "The wallet password is too short"
 msgstr "钱包密码太短"
@@ -4081,9 +4066,6 @@ msgstr "正在应用连接设置…"
 
 msgid "Back to Tor"
 msgstr "返回 Tor"
-
-msgid "Changing this setting opens a confirmation for the wallet's whole connection."
-msgstr "确认后将更改整个钱包的连接。"
 
 msgid "Not now"
 msgstr "暂不"
@@ -7363,6 +7345,9 @@ msgstr "查找他人"
 msgid "No one on the board yet."
 msgstr "看板上还没有人。"
 
+msgid "Looking for people…"
+msgstr "正在查找联系人…"
+
 msgid "The board is starting…"
 msgstr "看板正在启动…"
 
@@ -7584,12 +7569,6 @@ msgstr "网络中心"
 
 msgid "How the wallet goes online"
 msgstr "钱包如何联网"
-
-msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
-msgstr "发给联系人的消息和付款。经由 Tor 时，它在 Tor 启动后再连接，而不是同时连接。"
-
-msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
-msgstr "保存 Nostr 消息的服务器。钱包会监听列表中的所有中继；只要您与联系人至少共用一个中继，对方的付款就能到达。"
 
 msgid "Sync log"
 msgstr "同步日志"
@@ -8078,15 +8057,6 @@ msgstr "同步和 Nostr 直连"
 
 msgid "Custom"
 msgstr "自定义"
-
-msgid "Reset to default"
-msgstr "恢复默认设置"
-
-msgid "Turn on Tor to select a routing profile."
-msgstr "请启用 Tor 以选择路由配置。"
-
-msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
-msgstr "使用 Tor 的服务将等待 Tor 重新连接。GlauxMail 可单独设置。"
 
 msgid "Apply"
 msgstr "应用"
@@ -12972,6 +12942,9 @@ msgstr "正在向您转账 {} GRIN"
 msgid "You have two entries for this person"
 msgstr "此人有两条记录"
 
+msgid "There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one."
+msgstr "您的联系人中还有一个“{}”。仅当是同一个人时才合并：消息和付款将合为一处。"
+
 msgid "Join them"
 msgstr "合并"
 
@@ -13080,9 +13053,6 @@ msgstr "查看进度"
 msgid "Fix Tor"
 msgstr "修复 Tor"
 
-msgid "Show other ways"
-msgstr "查看其他方式"
-
 msgid "No data"
 msgstr "无数据"
 
@@ -13188,9 +13158,6 @@ msgstr "复制文本并用任意聊天软件发送"
 msgid "Always"
 msgstr "始终可用"
 
-msgid "Other services"
-msgstr "其他服务"
-
 msgid "Overview"
 msgstr "概览"
 
@@ -13199,9 +13166,6 @@ msgstr "日志"
 
 msgid "Last events"
 msgstr "最近事件"
-
-msgid "Open the journal"
-msgstr "打开日志"
 
 msgid "Changes of branch"
 msgstr "分支切换"
@@ -13456,3 +13420,51 @@ msgstr "与任何 Grin 节点一样，它们能看到您的 IP 地址。每个�
 
 msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
 msgstr "该地址随链接而来，尚未得到对方回复的确认。向它付款前，请先询问本人。"
+
+msgid "Listings and people"
+msgstr "帖子和人"
+
+msgid "Checked block"
+msgstr "已验证区块"
+
+msgid "Nodes and their response"
+msgstr "节点及其响应"
+
+msgid "Your IP address is seen by: {}"
+msgstr "能看到您 IP 地址的有：{}"
+
+msgid "Countries of the nodes"
+msgstr "节点所在国家"
+
+msgid "Checkpoints of the chain"
+msgstr "链的检查点"
+
+msgid "Nobody sees your IP address."
+msgstr "没有人能看到您的 IP 地址。"
+
+msgid "Tor for payments only"
+msgstr "仅付款使用 Tor"
+
+msgid "Grin nodes"
+msgstr "Grin 节点"
+
+msgid "Everything through Tor"
+msgstr "全部通过 Tor"
+
+msgid "Your grin1 address"
+msgstr "您的 grin1 地址"
+
+msgid "Quality over"
+msgstr "质量时段"
+
+msgid "Network and journal"
+msgstr "网络与日志"
+
+msgid "Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address."
+msgstr "通过 Tor 时没有人能看到您的 IP 地址，但速度较慢。直接连接更快，但节点和中继能看到您的 IP 地址。"
+
+msgid "Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either."
+msgstr "付到您地址的款项始终通过 Tor。GlauxMail 通过 I2P，同样不会显示您的 IP 地址。"
+
+msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
+msgstr "如果 Tor 被封锁，请按“检查”：钱包会自行寻找路径。"

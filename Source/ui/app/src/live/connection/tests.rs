@@ -21,7 +21,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_glaux_paused(true);
     app.global::<crate::ui::Settings>().set_rail_open(true);
     check.set_center_open(true);
-    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
+    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Overview);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1280, 850));
     let paint = || crate::keys_tests::paint(&window);
@@ -57,7 +57,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     paint();
     app.global::<crate::ui::Settings>().set_rail_open(true);
     check.set_center_open(true);
-    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
+    app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Overview);
     paint();
     button("Show addresses")?;
     app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Nostr);

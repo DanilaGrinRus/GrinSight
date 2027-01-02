@@ -117,6 +117,7 @@ export component BearPeers inherits VerticalLayout {
             spacing: 10px;
             Text { text: @tr("Grin peers"); color: Theme.text; font-size: 19px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
             Muted { text: root.rows.length; color: Theme.text; vertical-alignment: center; }
+            if root.wide: VerticalLayout { alignment: center; Btn { size: S; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses"); clicked => { root.toggle-mask(); } } }
             if PeerTools.route != "": Text {
                 text: PeerTools.route == "Tor" ? "Tor" : @tr("Direct");
                 color: PeerTools.route == "Tor" ? Theme.route-tor-soft : Theme.route-direct-soft;
@@ -144,9 +145,9 @@ export component BearPeers inherits VerticalLayout {
     if PeerTools.work != "": Muted { text: PeerTools.work; color: Theme.text; font-weight: 600; font-size: 14px; }
     if PeerTools.survey != "": Muted { text: PeerTools.survey; }
     if PeerTools.recovery != "": Muted { text: PeerTools.recovery; }
-    HorizontalLayout {
+    if !root.wide || PeerTools.route == "Tor": HorizontalLayout {
         spacing: 6px;
-        Btn { size: S; wrap-label: true; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses");
+        if !root.wide: Btn { size: S; wrap-label: true; text: root.hidden-addresses ? @tr("Show addresses") : @tr("Hide addresses");
             clicked => { root.toggle-mask(); } }
         if PeerTools.route == "Tor" && root.hidden-addresses: Muted {
             text: PeerTools.summary; vertical-alignment: center;

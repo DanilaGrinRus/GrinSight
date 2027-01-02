@@ -280,9 +280,6 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     assert_eq!(app.matches("ask-remove(i) => { root.remove-asking = i; }").count(), 1, "the main screen asks in the window");
     assert!(!app.contains("ask-remove(i) => { root.contact-remove"));
     assert!(app.contains("root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle"));
-    let link = app.get(app.find("component LinkCard").unwrap_or(0)..).unwrap_or_default();
-    let link = link.get(..link.find("\n}\n").unwrap_or(link.len())).unwrap_or_default();
-    assert!(!link.contains("make-point"), "the own point is not on the main screen");
     let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
     let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
     let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;

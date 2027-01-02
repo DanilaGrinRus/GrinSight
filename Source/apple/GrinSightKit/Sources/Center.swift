@@ -30,6 +30,11 @@ public struct Center: Sendable, Equatable {
     public let publish: State
     public let mail: State
     public let relays: State
+    /// `nil`: this copy has no board, or no exchange.
+    public let board: State?
+    public let exchange: State?
+    /// How GlauxMail goes.
+    public let mailRoute: Mail.Route?
     /// Any way to contacts.
     public let contacts: State
     /// The address listens, but the words are not written down yet.
@@ -56,6 +61,9 @@ public struct Center: Sendable, Equatable {
         publish = state("publish")
         mail = state("mail")
         relays = state("relays")
+        board = read["board"].string.flatMap(State.init(rawValue:))
+        exchange = read["exchange"].string.flatMap(State.init(rawValue:))
+        mailRoute = read["mail_route"].string.flatMap(Mail.Route.init(rawValue:))
         contacts = state("contacts")
         wordsFirst = read["words_first"].isTrue
         checked = read["checked"].uint

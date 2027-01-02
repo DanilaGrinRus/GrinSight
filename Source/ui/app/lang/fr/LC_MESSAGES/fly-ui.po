@@ -57,9 +57,6 @@ msgstr "il y a 2 h"
 msgid "A"
 msgstr "A"
 
-msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "Un cercle pâle indique que l’étape n’a pas commencé. Un cercle indique qu’elle est en cours et un symbole plein qu’elle est terminée. La couleur d’avertissement signale un point à vérifier."
-
 #. runtime
 msgid "A message is at most 2000 bytes"
 msgstr "Un message fait au plus 2000 octets"
@@ -1304,9 +1301,6 @@ msgstr "Bien sûr, j’envoie tout de suite"
 
 msgid "Switch Tor off for all payments"
 msgstr "Désactiver Tor pour tous les paiements"
-
-msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "Activer Tor ? Cela prend effet immédiatement ; Tor a besoin d'un peu de temps pour s'activer."
 
 msgid "Switch off"
 msgstr "Désactiver"
@@ -2819,9 +2813,6 @@ msgstr "Cela inclut les messages Slatepack en attente. Le mode de diffusion des 
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Le proxy résout les noms des relais et voit votre adresse IP."
 
-msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
-msgstr "Choisissez une connexion Nostr ou transmettez le Slatepack à la main pendant l’interruption."
-
 msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
 msgstr "Tor est désactivé ou sa connexion reste à confirmer. Transmettez le Slatepack à la main ou choisissez une connexion Nostr."
 
@@ -3367,9 +3358,6 @@ msgstr "Impossible d’ouvrir ce profil. Relancez la recherche."
 msgid "Check files"
 msgstr "Vérifier les fichiers"
 
-msgid "Hide routes"
-msgstr "Masquer les routes"
-
 msgid "Hide the message key QR code"
 msgstr "Masquer le code QR de la clé de message"
 
@@ -3383,9 +3371,6 @@ msgstr "Paiements"
 
 msgid "QR code for the message key"
 msgstr "Code QR de la clé de message"
-
-msgid "Show routes"
-msgstr "Afficher les routes"
 
 msgid "The wallet password is too short"
 msgstr "Le mot de passe est trop court"
@@ -4081,9 +4066,6 @@ msgstr "Application de la connexion…"
 
 msgid "Back to Tor"
 msgstr "Revenir à Tor"
-
-msgid "Changing this setting opens a confirmation for the wallet's whole connection."
-msgstr "La confirmation modifie la connexion de tout le portefeuille."
 
 msgid "Not now"
 msgstr "Pas maintenant"
@@ -7363,6 +7345,9 @@ msgstr "Trouver des personnes"
 msgid "No one on the board yet."
 msgstr "Personne sur le tableau pour l’instant."
 
+msgid "Looking for people…"
+msgstr "Recherche de personnes…"
+
 msgid "The board is starting…"
 msgstr "Le tableau démarre…"
 
@@ -7584,12 +7569,6 @@ msgstr "Centre réseau"
 
 msgid "How the wallet goes online"
 msgstr "Comment le portefeuille se connecte"
-
-msgid "Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time."
-msgstr "Messages et paiements aux contacts. Via Tor, il se connecte une fois Tor prêt, pas en même temps."
-
-msgid "Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay."
-msgstr "Serveurs qui gardent les messages Nostr. Le portefeuille écoute tous ceux de sa liste ; le paiement d’un contact arrive si vous avez au moins un relais en commun."
 
 msgid "Sync log"
 msgstr "Journal de synchronisation"
@@ -8078,15 +8057,6 @@ msgstr "Synchronisation et Nostr en direct"
 
 msgid "Custom"
 msgstr "Personnalisé"
-
-msgid "Reset to default"
-msgstr "Rétablir le profil par défaut"
-
-msgid "Turn on Tor to select a routing profile."
-msgstr "Activez Tor pour choisir un profil de routage."
-
-msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
-msgstr "Les services utilisant Tor attendent son rétablissement. GlauxMail a ses propres réglages."
 
 msgid "Apply"
 msgstr "Appliquer"
@@ -12972,6 +12942,9 @@ msgstr "{} GRIN vous sont envoyés"
 msgid "You have two entries for this person"
 msgstr "Vous avez deux fiches pour cette personne"
 
+msgid "There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one."
+msgstr "Il y a un autre « {} » parmi vos contacts. Ne les réunissez que s’il s’agit de la même personne : messages et paiements seront communs."
+
 msgid "Join them"
 msgstr "Les réunir"
 
@@ -13080,9 +13053,6 @@ msgstr "Afficher la progression"
 msgid "Fix Tor"
 msgstr "Réparer Tor"
 
-msgid "Show other ways"
-msgstr "Afficher d'autres moyens"
-
 msgid "No data"
 msgstr "Aucune donnée"
 
@@ -13188,9 +13158,6 @@ msgstr "Copiez le texte et envoyez-le par n'importe quelle messagerie"
 msgid "Always"
 msgstr "Toujours"
 
-msgid "Other services"
-msgstr "Autres services"
-
 msgid "Overview"
 msgstr "Aperçu"
 
@@ -13199,9 +13166,6 @@ msgstr "Journal"
 
 msgid "Last events"
 msgstr "Derniers événements"
-
-msgid "Open the journal"
-msgstr "Ouvrir le journal"
 
 msgid "Changes of branch"
 msgstr "Changements de branche"
@@ -13456,3 +13420,51 @@ msgstr "Ils voient votre adresse IP, comme tout nœud Grin. Le portefeuille vér
 
 msgid "The address came with the link and is not confirmed by a reply yet. Ask the person before you pay to it."
 msgstr "L’adresse est arrivée avec le lien et aucune réponse ne la confirme encore. Demandez à la personne avant d’y payer."
+
+msgid "Listings and people"
+msgstr "Annonces et personnes"
+
+msgid "Checked block"
+msgstr "Bloc vérifié"
+
+msgid "Nodes and their response"
+msgstr "Nœuds et leur réponse"
+
+msgid "Your IP address is seen by: {}"
+msgstr "Votre adresse IP est vue par : {}"
+
+msgid "Countries of the nodes"
+msgstr "Pays des nœuds"
+
+msgid "Checkpoints of the chain"
+msgstr "Points de contrôle de la chaîne"
+
+msgid "Nobody sees your IP address."
+msgstr "Personne ne voit votre adresse IP."
+
+msgid "Tor for payments only"
+msgstr "Tor pour les paiements seulement"
+
+msgid "Grin nodes"
+msgstr "Nœuds Grin"
+
+msgid "Everything through Tor"
+msgstr "Tout par Tor"
+
+msgid "Your grin1 address"
+msgstr "Votre adresse grin1"
+
+msgid "Quality over"
+msgstr "Qualité sur"
+
+msgid "Network and journal"
+msgstr "Réseau et journal"
+
+msgid "Through Tor nobody sees your IP address, but it is slower. Directly is faster, and the nodes and relays see your IP address."
+msgstr "Par Tor, personne ne voit votre adresse IP, mais c’est plus lent. En direct, c’est plus rapide, et les nœuds et relais voient votre adresse IP."
+
+msgid "Payments to your address always go through Tor. GlauxMail goes through I2P, which does not show your IP address either."
+msgstr "Les paiements à votre adresse passent toujours par Tor. GlauxMail passe par I2P, qui ne montre pas non plus votre adresse IP."
+
+msgid "If Tor is blocked, press “Check”: the wallet looks for a way by itself."
+msgstr "Si Tor est bloqué, appuyez sur « Vérifier » : le portefeuille cherche lui-même un chemin."

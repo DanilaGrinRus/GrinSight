@@ -15,6 +15,6 @@ slint = { version = "=1.19.1", default-features = false, features = ["std", "com
 fly-ui-base = { path = "../base" }
 fly-ui-part-ground = { path = "../part-ground" }
 fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
-fly-ui-part-linkcard = { path = "../part-linkcard" }
+fly-ui-part-operationglyph = { path = "../part-operationglyph" }
 fly-ui-part-rendererchoice = { path = "../part-rendererchoice" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

@@ -13,10 +13,11 @@ test = false
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-base = { path = "../base" }
-fly-ui-part-branch = { path = "../part-branch" }
 fly-ui-part-centerbear = { path = "../part-centerbear" }
-fly-ui-part-centercells = { path = "../part-centercells" }
-fly-ui-part-centerrow = { path = "../part-centerrow" }
 fly-ui-part-hivebody = { path = "../part-hivebody" }
 fly-ui-part-hivecell = { path = "../part-hivecell" }
+fly-ui-part-operationglyph = { path = "../part-operationglyph" }
+fly-ui-part-periodtab = { path = "../part-periodtab" }
+fly-ui-part-preset = { path = "../part-preset" }
+fly-ui-part-servicelist = { path = "../part-servicelist" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

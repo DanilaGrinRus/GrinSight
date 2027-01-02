@@ -1,7 +1,9 @@
 // Tor in one small mark beside the state of the wallet, and the little window a
-// press opens: how Tor is reached now and what goes through it. It changes
-// nothing; the choices are in the network center.
-import { Theme, Lamps } from "theme.slint";
+// press opens: how Tor is reached now, what every service does and the way it goes.
+import { Theme, Lamps, Glaux } from "theme.slint";
+import { ServiceList } from "center-link.slint";
+import { CenterPage } from "center-state.slint";
+import { Marketplace } from "marketplace.slint";
 import { Btn, BtnSize, BtnKind, Card, Icons, IconBtn, Muted } from "parts.slint";
 import { ConnectionCheck } from "connection-state.slint";
 
@@ -63,23 +65,18 @@ export component TorMark inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.turn(); } }
 }
 
-component Fact inherits HorizontalLayout {
-    in property <string> about;
-    in property <string> says;
-    in property <int> tone: 1;
-    spacing: 12px;
-    accessible-role: text;
-    accessible-label: root.about + ": " + root.says;
-    Muted { text: root.about; font-size: 13px; vertical-alignment: top; }
-    Text {
-        text: root.says; color: root.tone == 2 ? Theme.warn : Theme.text; font-size: 13px; font-weight: 500;
-        horizontal-alignment: right; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1;
-    }
-}
-
 export component TorCard inherits Card {
     in property <bool> address-good;
-    callback to-center();
+    in property <bool> masked;
+    in property <string> address;
+    in property <int> addr-tone;
+    in property <bool> ready;
+    in property <string> progress;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    callback switch-tor(bool);
+    callback switch-nostr(bool);
+    callback to-center(CenterPage);
     private property <bool> off: Lamps.tor-tone == 0;
     background: Theme.card;
     accessible-role: groupbox;
@@ -94,17 +91,14 @@ export component TorCard inherits Card {
             Text { text: "Tor · " + Lamps.tor; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; accessible-role: text; }
             IconBtn { width: 32px; sign: Icons.close; says: @tr("Close"); clicked => { Lamps.tor-open = false; } }
         }
-        if !root.off && Lamps.tor-way != "": Fact { about: @tr("The way to Tor"); says: Lamps.tor-way; }
-        if !root.off: Fact {
-            about: @tr("Your address");
-            says: root.address-good ? @tr("reachable") : Lamps.tor-tone == 3 ? @tr("connecting") : @tr("not reachable yet");
-            tone: root.address-good || Lamps.tor-tone != 2 ? 1 : 2;
+        if !root.off && Lamps.tor-way != "": Muted { text: @tr("The way to Tor") + ": " + Lamps.tor-way; font-size: 13px; wrap: word-wrap; }
+        ServiceList {
+            brief: true; masked: root.masked; address: root.address; addr-tone: root.addr-tone; ready: root.ready; progress: root.progress; tor-on: root.tor-on; nostr-on: root.nostr-on;
+            switch-tor(on) => { root.switch-tor(on); }
+            switch-nostr(on) => { root.switch-nostr(on); }
+            page(to) => { Lamps.tor-open = false; root.to-center(to); }
+            service(id) => { Lamps.tor-open = false; if id == 1 { Glaux.open(); } else { Marketplace.open-service(id == 5 ? 1 : 2); } }
         }
-        if Lamps.nostr-configured != "": Fact {
-            about: @tr("Messages");
-            says: Lamps.nostr-configured == "direct" ? @tr("directly") : Lamps.nostr-configured == "socks5" ? "SOCKS5" : @tr("via Tor");
-        }
-        Fact { about: @tr("Blocks"); says: ConnectionCheck.sync-over-tor ? @tr("via Tor") : @tr("directly"); }
         if Lamps.tor-hint != "" && Lamps.tor-tone != 1: Muted { text: Lamps.tor-hint; font-size: 12px; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
@@ -115,7 +109,7 @@ export component TorCard inherits Card {
             }
             tor-center := Btn {
                 size: BtnSize.S; kind: BtnKind.text; text: @tr("Network center");
-                clicked => { Lamps.tor-open = false; root.to-center(); }
+                clicked => { Lamps.tor-open = false; root.to-center(CenterPage.overview); }
             }
         }
     }

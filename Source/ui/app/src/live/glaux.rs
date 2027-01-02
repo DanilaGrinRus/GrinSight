@@ -236,6 +236,14 @@ pub(super) fn open(app: &App, contact: Option<&ContactRec>) {
     }
 }
 
+/// The lines of the services, in the network center or under the mark of Tor, may
+/// switch the listener off and back to I2P, which shows the address of this
+/// device to nobody. Any other way is asked about in the GlauxMail dialog.
+fn from_the_center(app: &App, enabled: bool, route: &str) -> bool {
+    (app.global::<crate::ui::ConnectionCheck>().get_center_open() || app.global::<crate::ui::Lamps>().get_tor_open())
+        && (!enabled || route == "i2p")
+}
+
 pub(super) fn wire(app: &App) {
     let g = app.global::<Glaux>();
     clear(app);
@@ -332,7 +340,7 @@ pub(super) fn wire(app: &App) {
         let stopping = app.get_sheet() == 16 && !enabled && g.get_known() && route == g.get_route()
             && (g.get_configured_enabled() || g.get_enabled());
         if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4)
-            || (app.get_sheet() != 18 && !stopping) {
+            || (app.get_sheet() != 18 && !stopping && !from_the_center(&app, enabled, &route)) {
             return;
         }
         if enabled && (!g.get_known() || paused(&app)) {
@@ -729,7 +737,7 @@ mod tests {
     #[cfg(feature = "layout-audit")]
     #[test]
     fn delivery_opens_glaux_before_enabling_it_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
-        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        use i_slint_backend_testing::AccessibleRole;
         let case = "live::glaux::tests::delivery_opens_glaux_before_enabling_it_on_desktop_and_phone";
         crate::package01_tests::own_process!(case);
         let window = crate::keys_tests::window()?;
@@ -746,14 +754,12 @@ mod tests {
             app.show()?;
             // on a phone the details stand under the cells: the page is scrolled to them
             window.set_size(slint::PhysicalSize::new(width, if phone { 1100 } else { 800 }));
-            // the line of the network center, under Routes
+            // its line in the network center
             app.global::<Glaux>().set_available(true);
             app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
             slint::platform::update_timers_and_animations();
-            ElementHandle::find_by_accessible_label(&app, "Routes").find(|e| e.accessible_role() == Some(AccessibleRole::Tab)).checked()?.invoke_accessible_default_action();
-            slint::platform::update_timers_and_animations();
-            i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
-                .find(|e| e.accessible_label().is_some_and(|said| said.starts_with("GlauxMail"))).checked()?.invoke_accessible_default_action();
+            i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().find_all().into_iter()
+                .find(|e| e.accessible_role() == Some(AccessibleRole::Button) && e.accessible_label().is_some_and(|said| said.starts_with("GlauxMail "))).checked()?.invoke_accessible_default_action();
             assert_eq!(app.get_sheet(), 18);
             assert!(!app.global::<Glaux>().get_enabled());
             assert!(app.global::<Settings>().get_by_hand());
