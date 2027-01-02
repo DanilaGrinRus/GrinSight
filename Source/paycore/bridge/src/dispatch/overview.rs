@@ -16,6 +16,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "coin_returned": self.core.coin_returned(),
             "storage_stopped": self.core.storage_stopped(),
             "words_due": self.core.may_receive().is_err(),
+            "money_locked": self.core.money_locked(),
         }))
     }
 

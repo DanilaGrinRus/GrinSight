@@ -244,12 +244,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !Self::publication_candidates(&self.core, &self.kernel_history).contains_key(&op) {
             return Err(CoreError::Refused("payment is not awaiting publication").into());
         }
-        self.require_publication_tip()?;
         let fin = self.core.send_result(&op).ok_or(CoreError::NotFound)?;
         // the same stored bytes every time; nothing is signed here.
-        let outcome = self.ports.broadcaster.post_tx(&fin.tx);
-        self.core.send_broadcast_result(&op, outcome)?;
-        self.posted.insert(op, (self.ports.local.now(), outcome));
+        let outcome = self.hand_over(&op, &fin.tx)?;
         Ok(json!({ "outcome": outcome_name(outcome) }))
     }
 }

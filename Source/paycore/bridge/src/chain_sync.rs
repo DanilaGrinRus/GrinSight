@@ -12,6 +12,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn chain_sync(&mut self) -> Result<Value, Fail> {
         // until this call has run to "nothing new", the wallet may be behind
         self.at_tip = false;
+        if self.core.money_locked() {
+            // Own coins are found with the key. The chain process follows the
+            // headers by itself; the blocks wait for the password (ADR-098).
+            // Letters go on writing to the journal, so it is folded as ever.
+            if self.core.journal_frames() >= self.fold_after {
+                self.core.checkpoint()?;
+            }
+            return Ok(json!({ "chain": [], "tip_height": self.core.tip_height(), "more": false, "unknown": false }));
+        }
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
         let clock = self.ports.local.clone();
         let began = clock.now();
@@ -211,6 +220,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         }
         self.at_tip = at_tip && self.chain_sync_tail.is_none();
+        self.missed_blocks &= !self.at_tip;
         let state = self.wallet_basis().state;
         self.vouched_height(state);
         // At the top of the chain with the search over the wallet knows which

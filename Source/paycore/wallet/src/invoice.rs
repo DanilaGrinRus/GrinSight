@@ -26,7 +26,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let (branch, index, path) = self.next_key_path()?;
         let key_id = path.to_identifier();
         self.refuse_known_commitment(&key_id, amount)?;
-        let built = slates::build_i1(&self.keychain, &self.account_id(), amount, &key_id, tip)?;
+        let built = slates::build_i1(self.money.key()?, &self.account_id(), amount, &key_id, tip)?;
         let rec = DraftRec {
             slate_id: built.slate_id,
             request_id: None,
@@ -128,7 +128,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if rec.session_expired {
             return Err(CoreError::Refused(SESSION_ENDED));
         }
-        slates::check_i2(&self.keychain, &i1, i2, self.tip_height())?;
+        slates::check_i2(self.money.key()?, &i1, i2, self.tip_height())?;
         let sealed = self.commit_sealed(Event::InvoiceArmed {
             slate_id: *slate_id,
             i2: i2.to_vec(),
@@ -154,7 +154,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         i2: &[u8],
     ) -> Result<Finalized, CoreError> {
         self.signs = self.signs.saturating_add(1);
-        slates::finalize_i2(&self.keychain, ctx, (&rec.key_id, rec.value), i2)
+        slates::finalize_i2(self.money.key()?, ctx, (&rec.key_id, rec.value), i2)
     }
 
     /// What paying the invoice `i1` would take, by this wallet's own
@@ -269,7 +269,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         Self::require_current(&mut still_current)?;
         let built = slates::build_i2(
-            &self.keychain,
+            self.money.key()?,
             &self.account_id(),
             &parsed,
             &picked,

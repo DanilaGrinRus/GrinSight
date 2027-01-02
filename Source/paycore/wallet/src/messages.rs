@@ -233,17 +233,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         serde_json::to_value(selected).unwrap_or_default()
     }
 
-    /// The secret behind the receive address. Lives only for one call.
-    pub(crate) fn address_secret(&self) -> Result<zeroize::Zeroizing<[u8; 32]>, CoreError> {
-        let sec = grin_wallet_libwallet::address::address_from_derivation_path(
-            &self.keychain,
-            &self.account_id(),
-            0,
-        )
-        .map_err(|_| CoreError::Build)?;
-        Ok(zeroize::Zeroizing::new(sec.0))
-    }
-
     /// Secret key of the receive address, for the one process that runs the
     /// onion service of that address: Tor announces a service only with
     /// the key that names it. Whoever holds it can also read Slatepack text
@@ -261,22 +250,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if text.len() > MAX_SLATEPACK_LEN.saturating_mul(2) {
             return Err(CoreError::BadSlate("too large"));
         }
+        if self.money_locked() {
+            // A plain pack needs no key. One that cannot be read now may be
+            // encrypted for the address: that is for the password to tell.
+            return slates::slatepack_decode(text, None).map_err(|_| CoreError::MoneyLocked);
+        }
         let secret = self.address_secret()?;
         let key = ed25519_dalek::SigningKey::from_bytes(&secret);
         slates::slatepack_decode(text, Some(&key))
-    }
-
-    /// Public key of the account's receive address (index 0), as used in
-    /// Slatepack addresses and payment proofs.
-    pub fn receive_address(&self) -> Result<[u8; 32], CoreError> {
-        let sec = grin_wallet_libwallet::address::address_from_derivation_path(
-            &self.keychain,
-            &self.account_id(),
-            0,
-        )
-        .map_err(|_| CoreError::Build)?;
-        Ok(ed25519_dalek::SigningKey::from_bytes(&sec.0)
-            .verifying_key()
-            .to_bytes())
     }
 }

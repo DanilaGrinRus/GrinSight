@@ -60,7 +60,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if outputs.is_empty() {
             return Ok(Vec::new());
         }
-        let scanner = scan::OutputRewinder::new(&self.keychain, birth.map(|h| (self.network, h)));
+        let scanner = scan::OutputRewinder::new(self.money.key()?, birth.map(|h| (self.network, h)));
         let state = &self.st;
         let scan_slice = |slice: &[(Commitment, RangeProof, u64, bool)]| -> Result<Vec<FoundOut>, CoreError> {
             let mut found = Vec::new();

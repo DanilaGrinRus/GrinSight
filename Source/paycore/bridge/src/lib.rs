@@ -45,6 +45,7 @@ mod person;
 pub use person::{ContactChannel, PersonRoutes, Proof, Proofs, Proven, Refuted, PERSON_I2P};
 mod call;
 mod dispatch;
+pub use dispatch::KeySlot;
 mod tx_observation;
 mod chain_sync;
 mod delivery;
@@ -114,6 +115,11 @@ pub const PUBLISH_RETRY_FIRST: Duration = Duration::from_secs(2);
 pub const PUBLISH_RETRY_MAX: Duration = Duration::from_secs(300);
 /// Messages taken from the transport by one `paycore.delivery.receive`.
 pub const MAX_RECEIVE: usize = 16;
+/// Requests for payment kept as they were read ([`Bridge`] field `read_requests`).
+const MAX_READ_REQUESTS: usize = 64;
+/// How long after a payment was accepted through Tor the money is not locked:
+/// locking ends the connection the reply travels in.
+const TOR_REPLY_TRAVELS: Duration = Duration::from_secs(20);
 /// Messages of one sender handled by one `paycore.delivery.receive`; the
 /// rest stay with the transport for a later call.
 pub const MAX_PER_SENDER: u32 = 4;
@@ -220,6 +226,7 @@ impl From<CoreError> for Fail {
             CoreError::Build => fail(-32024, "build", ""),
             CoreError::RepeatedCommitment => fail(-32025, "repeated_commitment", ""),
             CoreError::WordsFirst => fail(-32026, "words_first", ""),
+            CoreError::MoneyLocked => fail(-32027, "money_locked", ""),
         }
     }
 }
@@ -450,6 +457,21 @@ fn status_name(s: SendStatus) -> &'static str {
 /// The payment core together with its ports.
 pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     core: Core<D, G, K>,
+    /// Where the host lays the key to the coins down ([`Bridge::set_money_keys`]).
+    money_keys: Option<KeySlot<K>>,
+    /// The money was locked and the blocks missed since are not all read yet:
+    /// what the wallet does not know of is not taken for not having happened.
+    missed_blocks: bool,
+    /// An exchange is making an offer that this wallet has to answer.
+    offer_expected: bool,
+    /// When a reply last went to the Tor process, which says no more of it.
+    tor_answered: Option<Instant>,
+    /// Requests for payment that were read and wait in their mailbox. With the
+    /// money locked they cannot be read again, and a reply that was already
+    /// approved has to go on all the same.
+    read_requests: VecDeque<([u8; 32], Vec<u8>)>,
+    /// Messages held back since the money was locked, each told of once.
+    held_back: BTreeSet<[u8; 32]>,
     ports: Ports,
     mailboxes: mailbox_route::Mailboxes,
     /// Sign held replies without asking, on the selected tip.

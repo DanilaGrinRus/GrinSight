@@ -397,7 +397,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             };
         }
         self.may_take_reply(&rec)?;
-        slates::check_s2(&self.keychain, &rec.s1, s2)?;
+        slates::check_s2(self.money.key()?, &rec.s1, s2)?;
         self.commit_plain(Event::ReplyHeld {
             op: *op,
             s2: s2.to_vec(),
@@ -527,7 +527,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.may_take_reply(&rec)?;
         self.require_signable_inputs(rec.inputs.iter())?;
         // everything that can be checked without the nonce, before arming
-        let proof = slates::check_s2(&self.keychain, &rec.s1, s2)?;
+        let proof = slates::check_s2(self.money.key()?, &rec.s1, s2)?;
         let mut check = || Self::require_current(&mut still_current);
         let sealed = if resuming {
             self.deferred_arms.remove(op).ok_or(CoreError::UnknownOutcome)?
@@ -575,7 +575,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect::<Result<Vec<_>, _>>()?;
         let signatures = &mut self.signs;
         let finalized = slates::finalize(
-            &self.keychain,
+            self.money.key()?,
             &mut ctx,
             &inputs,
             rec.change.as_ref(),

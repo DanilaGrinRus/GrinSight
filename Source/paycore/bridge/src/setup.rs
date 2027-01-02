@@ -18,6 +18,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let vouched = core.tip_height().map(|tip| tip.saturating_sub(VOUCHED_AT_START));
         Bridge {
             core,
+            money_keys: None,
+            missed_blocks: false,
+            offer_expected: false,
+            tor_answered: None,
+            read_requests: VecDeque::new(),
+            held_back: BTreeSet::new(),
             ports,
             mailboxes,
             auto_sign: false,

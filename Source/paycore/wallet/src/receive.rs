@@ -108,7 +108,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let (branch, index, path) = self.next_key_path()?;
         let key_id = path.to_identifier();
         self.refuse_known_commitment(&key_id, parsed.amount)?;
-        let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
+        let built = slates::build_s2(self.money.key()?, &self.account_id(), &parsed, &key_id)?;
         let rec = DraftRec {
             slate_id: parsed.slate_id,
             request_id,
@@ -219,7 +219,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let path = self.new_automatic_key()?;
         self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         let built = slates::build_s2(
-            &self.keychain,
+            self.money.key()?,
             &self.account_id(),
             &parsed,
             &path.to_identifier(),

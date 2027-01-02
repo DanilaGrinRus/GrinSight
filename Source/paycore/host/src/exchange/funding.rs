@@ -13,6 +13,8 @@ pub(super) trait Wallet {
     fn through(&mut self, method: &str, params: Value) -> Result<Value, HostFail>;
     /// Sums the exchange may pay to the wallet's address: each has a place of its own.
     fn expect_withdrawals(&mut self, _sums: std::collections::BTreeSet<u64>) {}
+    /// An offer of the exchange is under way, which the wallet has to read and answer.
+    fn expect_offer(&mut self, _expected: bool) {}
     /// Whether the chain and the owner let a payment be answered with nobody at the screen.
     fn may_answer(&self) -> bool { false }
 }
@@ -29,6 +31,8 @@ impl Wallet for HostBridge {
     fn expect_withdrawals(&mut self, sums: std::collections::BTreeSet<u64>) {
         self.set_onion_withdrawals(sums);
     }
+
+    fn expect_offer(&mut self, expected: bool) { self.set_offer_expected(expected); }
 
     fn may_answer(&self) -> bool {
         self.withdrawal_may_accept()

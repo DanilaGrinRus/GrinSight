@@ -44,6 +44,12 @@ pub enum RunnerError {
     Busy,
 }
 
+/// How much of the stack is wiped after the key to the coins was put away:
+/// several times what the deepest use of it reaches.
+const KEY_STACK: usize = 384 * 1024;
+
+pub use fly_paycore_wallet::wipe_stack;
+
 enum Job {
     Call(QueuedCall),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
@@ -104,7 +110,12 @@ fn handle_call<D: Dir, G: Guard, K: Keychain>(
     {
         return CallReply::AwaitPublication(request);
     }
-    CallReply::Complete(services.call(bridge, &request).unwrap_or_else(|| bridge.call(&request)))
+    let was_locked = bridge.core().money_locked();
+    let answer = services.call(bridge, &request).unwrap_or_else(|| bridge.call(&request));
+    if !was_locked && bridge.core().money_locked() {
+        wipe_stack(KEY_STACK);
+    }
+    CallReply::Complete(answer)
 }
 
 /// A Nostr factory that can be moved to the wallet worker. The mailbox it
@@ -343,7 +354,15 @@ impl Runner {
                 let mut chain = ChainSchedule::new(next_round);
                 // jobs other than requests that came in during a round
                 let mut deferred: VecDeque<Job> = VecDeque::new();
+                let mut was_locked = bridge.core().money_locked();
                 loop {
+                    // A lock taken in the middle of a round wiped only what lies
+                    // below that; from here it is everything (ADR-098).
+                    let locked = bridge.core().money_locked();
+                    if locked && !was_locked {
+                        wipe_stack(KEY_STACK);
+                    }
+                    was_locked = locked;
                     let job = match deferred.pop_front() {
                         Some(job) => Ok(job),
                         None => {

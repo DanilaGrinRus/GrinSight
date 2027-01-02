@@ -72,6 +72,8 @@ mod upgrade_profile;
 mod live_network;
 #[path = "host/personal_link.rs"]
 mod personal_link;
+#[path = "host/locked_money.rs"]
+mod locked_money;
 #[path = "host/words_first.rs"]
 mod words_first;
 #[path = "host/copies.rs"]

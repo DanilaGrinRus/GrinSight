@@ -34,7 +34,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             store,
             network: id.network,
             genesis: id.genesis,
-            keychain,
+            money: money::Money::new(Box::new(keychain), &account_id(account))?,
+            secp: Secp256k1::with_caps(ContextFlag::Commit),
             st: State::new(account),
             reopened_arms: BTreeSet::new(),
             local_returns: BTreeSet::new(),
@@ -79,13 +80,27 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         keychain: K,
         coinbase_maturity: u64,
     ) -> Result<(Self, OpenReport), CoreError> {
+        Self::open_boxed(locked, guard, root, id, Box::new(keychain), coinbase_maturity)
+    }
+
+    /// The same with the key on the heap already, so that it is not copied
+    /// from frame to frame on its way.
+    pub fn open_boxed(
+        locked: LockedDir<D>,
+        guard: G,
+        root: &RootKey,
+        id: Identity,
+        keychain: Box<K>,
+        coinbase_maturity: u64,
+    ) -> Result<(Self, OpenReport), CoreError> {
         let opened = Store::open_locked(locked, guard, root, id)?;
         let st = replay(opened.snapshot.as_deref().map(Vec::as_slice), &opened.frames)?;
         let mut core = Core {
             store: opened.store,
             network: id.network,
             genesis: id.genesis,
-            keychain,
+            money: money::Money::new(keychain, &account_id(st.account))?,
+            secp: Secp256k1::with_caps(ContextFlag::Commit),
             reopened_arms: st.interrupted_arms(),
             local_returns: st.sends.values().filter(|s| s.invoice_return).map(|s| s.slate_id).collect(),
             st,
@@ -272,7 +287,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// too. The refusal is an error, never a silent repeat.
     pub(crate) fn refuse_known_commitment(&self, key_id: &Identifier, amount: u64) -> Result<(), CoreError> {
         let commit = self
-            .keychain
+            .money
+            .key()?
             .commit(amount, key_id, SwitchCommitmentType::Regular)
             .map_err(|_| CoreError::Build)?;
         if self.st.commitment_known(&commit.0) {
@@ -320,14 +336,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     }
 
     pub(crate) fn account_id(&self) -> Identifier {
-        ExtKeychain::derive_key_id(2, self.st.account, 0, 0, 0)
+        account_id(self.st.account)
     }
 
     /// The x-only public key of a transport secret, if the secret is usable.
     pub(crate) fn transport_public(&self, secret: &[u8; 32]) -> Result<[u8; 32], CoreError> {
         use grin_util::secp::key::{PublicKey, SecretKey};
         let bad = CoreError::BadSlate("not a usable key");
-        let secp = self.keychain.secp();
+        let secp = &self.secp;
         let sk = SecretKey::from_slice(secp, secret).map_err(|_| CoreError::BadSlate("not a usable key"))?;
         let pk = PublicKey::from_secret_key(secp, &sk).map_err(|_| CoreError::BadSlate("not a usable key"))?;
         let bytes = pk.serialize_vec(secp, true);
@@ -341,6 +357,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if let Some(tail) = full.get_mut(1..) {
             tail.copy_from_slice(key);
         }
-        grin_util::secp::key::PublicKey::from_slice(self.keychain.secp(), &full).is_ok()
+        grin_util::secp::key::PublicKey::from_slice(&self.secp, &full).is_ok()
     }
+}
+
+fn account_id(account: u32) -> Identifier {
+    ExtKeychain::derive_key_id(2, account, 0, 0, 0)
 }

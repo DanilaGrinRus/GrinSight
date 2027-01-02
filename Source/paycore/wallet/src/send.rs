@@ -360,7 +360,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             self.refuse_known_commitment(&change_path.to_identifier(), picked.change)?;
         }
         let built = slates::build_s1(
-            &self.keychain,
+            self.money.key()?,
             &self.account_id(),
             amount,
             ttl_cutoff_height,

@@ -84,6 +84,10 @@ fn fund(core: &mut HostCore, keychain: &ExtKeychain, extra: &Value) -> Result<()
     .map_err(|e| format!("{e:?}"))
 }
 
+/// This process holds the keys: no freed block keeps what was in it.
+#[global_allocator]
+static MEMORY: fly_paycore_guard_os::memory::WipingAllocator = fly_paycore_guard_os::memory::WipingAllocator;
+
 fn main() -> ExitCode {
     let setup = Setup {
         ports: || ChainPorts {
@@ -99,5 +103,6 @@ fn main() -> ExitCode {
         transport_retry: Duration::from_secs(1),
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    ExitCode::from(fly_paycore_host::run(setup, &args, std::io::stdin().lock(), std::io::stdout()))
+    let Ok(input) = fly_paycore_host::WipedInput::standard() else { return ExitCode::from(2) };
+    ExitCode::from(fly_paycore_host::run(setup, &args, input, std::io::stdout()))
 }

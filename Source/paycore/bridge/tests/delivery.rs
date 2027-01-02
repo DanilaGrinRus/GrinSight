@@ -17,6 +17,8 @@ mod glaux_payment_dial;
 mod storm;
 #[path = "support/two_ways.rs"]
 mod two_ways;
+#[path = "support/money.rs"]
+mod money;
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, Mailbox, PaymentBasis, Ports, Published,
     SigningWait, SlateCodec,

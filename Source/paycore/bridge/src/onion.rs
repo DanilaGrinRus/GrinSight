@@ -207,6 +207,34 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.factory = Some(factory);
         self.onion.port = None;
         self.onion.disconnect();
+        self.start_onion();
+    }
+
+    /// The Tor process may not keep the key of the address while the money is
+    /// locked (ADR-098). One that can go on without it does, for what else uses
+    /// its Tor; any other one is ended.
+    pub(crate) fn forget_address_key(&mut self) {
+        self.onion.disconnect();
+        if !self.onion.port.as_mut().is_some_and(|port| port.set_address_key(None)) {
+            self.onion.port = None;
+        }
+    }
+
+    /// The money is unlocked: the address is announced again.
+    pub(crate) fn bring_address_key_back(&mut self) {
+        let Some(port) = self.onion.port.as_mut() else {
+            return self.start_onion();
+        };
+        let (Ok(secret), Ok(public)) = (self.core.address_secret_for_onion(), self.core.receive_address()) else {
+            return;
+        };
+        if !port.set_address_key(Some((&secret, &public))) {
+            self.onion.port = None;
+            self.start_onion();
+        }
+    }
+
+    fn start_onion(&mut self) {
         self.onion.error = None;
         let Some(factory) = self.onion.factory.as_mut() else {
             return;
@@ -542,6 +570,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         };
         let reply: Value = serde_json::from_slice(&s2).map_err(|_| CoreError::Build)?;
+        self.tor_answered = Some(self.ports.local.now());
         let reply_queued = self.onion.port.as_mut().is_some_and(|port| port.answer(ask.id, &rpc_ok(&ask.rpc_id, reply)));
         Ok(json!({ "slate": self.slate_out(&s2)?, "slate_id": hex(&ask.slate_id), "reply_queued": reply_queued }))
     }

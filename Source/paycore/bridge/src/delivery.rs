@@ -109,6 +109,39 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.require_signing_tip()
     }
 
+    /// What is signed already goes out with the money locked too: it needs no
+    /// key. The wallet then reads no blocks, so only the chain layer's own tip
+    /// is asked for, and its refusal is not believed: see `take_outcome`.
+    fn may_hand_over(&self) -> Result<(), CoreError> {
+        if !self.core.money_locked() {
+            return self.require_publication_tip();
+        }
+        if self.core.old_search_running() {
+            return Err(CoreError::Refused("waiting for the wallet to catch up"));
+        }
+        self.ports.chain.payment_basis().signing_tip().map(|_| ())
+            .ok_or(CoreError::Refused("waiting for a verified chain before signing"))
+    }
+
+    /// Write down what became of handing a payment over. With the money locked
+    /// a refusal can mean that the payment is in a block the wallet has not
+    /// read: nothing is written then, and it is not offered again until the
+    /// wallet knows.
+    pub(super) fn take_outcome(&mut self, op: &[u8; 16], outcome: Broadcast) -> Result<Broadcast, CoreError> {
+        if self.core.money_locked() && outcome == Broadcast::Rejected {
+            return Ok(Broadcast::Unknown);
+        }
+        self.core.send_broadcast_result(op, outcome)?;
+        Ok(outcome)
+    }
+
+    pub(super) fn hand_over(&mut self, op: &[u8; 16], tx: &[u8]) -> Result<Broadcast, Fail> {
+        self.may_hand_over()?;
+        let outcome = self.ports.broadcaster.post_tx(tx);
+        self.posted.insert(*op, (self.ports.local.now(), outcome));
+        Ok(self.take_outcome(op, outcome)?)
+    }
+
     /// Both publication paths must also wait for any applicable kernel proof.
     pub(crate) fn publication_candidates<'a>(
         core: &'a Core<D, G, K>,
@@ -143,7 +176,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// and again does not fill the journal.
     pub(crate) fn send_pump(&mut self) -> Result<Value, Fail> {
         let nothing = || Ok(json!({ "broadcast": [] }));
-        if !self.at_tip {
+        let locked = self.core.money_locked();
+        if !self.at_tip && !locked {
             return nothing();
         }
         let waiting = Self::publication_candidates(&self.core, &self.kernel_history);
@@ -151,7 +185,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.posted.retain(|op, _| waiting.contains_key(op));
         self.posted_invoices.retain(|slate, _| invoices.contains_key(slate));
         let now = self.ports.local.now();
-        let ready = |last: Option<&(Instant, Broadcast)>| last.is_none_or(|(at, _)| now.saturating_duration_since(*at) >= self.broadcast_every);
+        let ready = |last: Option<&(Instant, Broadcast)>| last.is_none_or(|(at, outcome)| now.saturating_duration_since(*at) >= self.broadcast_every
+            && !(locked && *outcome == Broadcast::Rejected));
         // one transaction a call: the one handed over longest ago, of
         // either kind; one never handed over comes first
         let due_send = waiting
@@ -170,7 +205,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             (None, Some(_)) => true,
             (Some(send), Some(invoice)) => invoice < send,
         };
-        if (due_send.is_some() || due_invoice.is_some()) && self.require_publication_tip().is_err() {
+        if (due_send.is_some() || due_invoice.is_some()) && self.may_hand_over().is_err() {
             return nothing();
         }
         if invoice_first {
@@ -183,6 +218,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if before == Some(outcome) {
                 return nothing();
             }
+            if locked && outcome == Broadcast::Rejected { return nothing(); }
             // nothing of this is written: the invoice's record changes
             // when its kernel is in a block, not when it was handed over
             return Ok(json!({ "broadcast": [{ "invoice": hex(slate), "outcome": outcome_name(outcome) }] }));
@@ -197,6 +233,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if before == Some(outcome) {
             return nothing();
         }
+        if locked && outcome == Broadcast::Rejected { return nothing(); }
         self.core.send_broadcast_result(&op, outcome)?;
         Ok(json!({ "broadcast": [{ "op": hex(&op), "outcome": outcome_name(outcome) }] }))
     }
@@ -502,6 +539,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Err(_) if !events.is_empty() => break,
                 Err(e) => return Err(e),
             };
+            if ack { self.read_requests.retain(|(id, _)| *id != msg.id); }
             if ack && kind == "payment_answered" {
                 if self.finish_payment(&msg.id).is_err() {
                     // Keep the local output link for the saved envelope.
@@ -523,6 +561,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             events.push(Value::Object(event));
         }
         Ok(json!({ "events": events }))
+    }
+
+    /// A payment that waits for the password. Its first time is told as what it
+    /// is, so that the owner can be called once; later rounds say nothing new.
+    fn hold_back(&mut self, id: [u8; 32]) -> Handled {
+        let first = self.held_back.len() < MAX_TRACKED_SENDERS && self.held_back.insert(id);
+        (if first { "waits_for_password" } else { "deferred" }, false, vec![("reason", "money_locked".into())])
+    }
+
+    fn remember_read(&mut self, id: [u8; 32], slate: &[u8]) {
+        if self.read_requests.iter().any(|(known, _)| *known == id) { return; }
+        if self.read_requests.len() >= crate::MAX_READ_REQUESTS { self.read_requests.pop_front(); }
+        self.read_requests.push_back((id, slate.to_vec()));
     }
 
     /// The owner gave this receipt up: a reply that is on its way to a relay
@@ -620,6 +671,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Err(e) => Err(e.into()),
             };
         }
+        let read = if self.core.money_locked() {
+            // No payment is answered now. What was not read before may be
+            // encrypted for the address. It stays with its transport and is
+            // read after the password. Not counted against its sender: letters
+            // behind it still come in.
+            if let Some(seen) = per_sender.get_mut(&msg.from) { *seen = seen.saturating_sub(1); }
+            match self.read_requests.iter().find(|(id, _)| *id == msg.id) {
+                Some((_, slate)) => Some(slate.clone()),
+                // Plain text is read without the key: its reply may have been
+                // stored before the wallet was opened. Tried once.
+                None if self.held_back.contains(&msg.id) || msg.text.len() > MAX_INCOMING_SLATEPACK => return Ok(self.hold_back(msg.id)),
+                None => match self.decode_text(&msg.text) {
+                    Ok(slate) if matches!(slate_stage(&slate), Ok(SlateStage::S1)) => Some(slate),
+                    _ => return Ok(self.hold_back(msg.id)),
+                },
+            }
+        } else { None };
         let auto_receive = self.core.auto_receive_since().is_some();
         // Reading the text takes the square of its length, and a payment that
         // waits for the owner is read again at every round.
@@ -627,7 +695,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.strike(&msg.from);
             return dropped("too large");
         }
-        let slate = match self.decode_text(&msg.text) {
+        let slate = match read.map_or_else(|| self.decode_text(&msg.text), Ok) {
             Ok(s) => s,
             Err(_) => {
                 self.strike(&msg.from);
@@ -699,6 +767,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(("reply_held", true, vec![op_field]))
             }
             SlateStage::S1 => {
+                self.remember_read(msg.id, &slate);
                 let glaux = self.mailboxes.is_current_glaux(&msg.id);
                 // Which payment the message carries, for whoever keeps a note of its sender
                 let mut about: Vec<(&'static str, Value)> = fly_paycore_wallet::slate_summary(&slate)
@@ -739,6 +808,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     return Ok(("deferred", false, vec![("reason", "asked_the_other_way".into())]));
                 }
                 if given.is_some() && self.core.reply_withdrawn(&fingerprint) { return dropped("the reply was given up"); }
+                // With the money locked only a reply that is made already goes on.
+                if self.core.money_locked() && stored.is_none() && given.is_none() { return Ok(self.hold_back(msg.id)); }
                 let outcome = match stored {
                     Some(o) => o,
                     None if given.is_some() => {

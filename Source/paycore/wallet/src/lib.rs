@@ -32,6 +32,7 @@ pub mod transfer;
 mod lifecycle;
 mod identity;
 mod messages;
+mod money;
 mod chain;
 mod send;
 mod delivery;
@@ -39,6 +40,7 @@ mod receive;
 mod status;
 mod invoice;
 
+pub use money::{on_a_stack_of_its_own, wipe_stack};
 pub use slates::{PaymentProof, MAX_SLATEPACK_LEN};
 pub use state::{ChainState, Row, SendStatus};
 
@@ -50,11 +52,14 @@ use fly_paycore_store::{
 };
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType, IDENTIFIER_SIZE};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
+use grin_util::secp::{ContextFlag, Secp256k1};
 use sha2::{Digest, Sha256};
 use state::{DraftRec, Event, FoundOut, Interrupted, SendRec, State};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+/// Why the money is not locked now.
+pub const PAYMENT_UNDER_WAY: &str = "a payment is under way";
 const SESSION_ENDED: &str = "signing session ended; start a new exchange";
 
 /// Frame kind used for every event of this layer.
@@ -138,6 +143,9 @@ pub enum CoreError {
     /// The owner has not written the recovery words down yet: without them
     /// money taken now would be lost with the device.
     WordsFirst,
+    /// The key to the coins is away ([`Core::money_lock`]): the owner has to
+    /// bring it back with the password first.
+    MoneyLocked,
 }
 
 impl From<CommitError> for CoreError {
@@ -386,7 +394,10 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     store: Store<D, G>,
     network: u8,
     genesis: [u8; 32],
-    keychain: K,
+    /// The key to the coins; it can be away while the wallet is open.
+    money: money::Money<K>,
+    /// Arithmetic on public keys and on the keys of letters: no secret of its own.
+    secp: Secp256k1,
     st: State,
     maturity: u64,
     signs: u64,
@@ -752,7 +763,9 @@ mod repeated_commitment {
 
     fn plant(core: &mut Core<SimDir, SimGuard, ExtKeychain>, key_id: &Identifier, value: u64) -> Result<(), String> {
         let commit = core
-            .keychain
+            .money
+            .key()
+            .map_err(|e| format!("{e:?}"))?
             .commit(value, key_id, SwitchCommitmentType::Regular)
             .map_err(|e| format!("{e:?}"))?;
         let rec = state::OutputRec {

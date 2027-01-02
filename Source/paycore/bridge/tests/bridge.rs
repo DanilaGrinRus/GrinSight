@@ -2152,3 +2152,46 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
     }
     Ok(())
 }
+
+/// A payment that is signed already goes out while the money is locked (ADR-098).
+/// A refusal heard then may mean that it is in a block the wallet has not read:
+/// nothing is written of it, and the payment is not offered again until unlocked.
+#[test]
+fn a_signed_payment_goes_out_while_the_money_is_locked() -> TestResult {
+    let (mut a, mut b, _chain) = pair()?;
+    let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p["slate"]}))?.checked()?;
+    let op = p["op"].clone();
+    rpc(&mut a, "paycore.send.finalize", json!({"op": op, "slate": s2["slate"]}))?.checked()?;
+    let keys = std::sync::Arc::new(std::sync::Mutex::new(None));
+    a.b.set_money_keys(keys.clone());
+    a.b.set_broadcast_every(std::time::Duration::ZERO);
+    rpc(&mut a, "paycore.money.lock", json!({}))?.checked()?;
+    let pump = |w: &mut Wallet| -> TestResult<Value> {
+        w.hands.advance(std::time::Duration::from_millis(1));
+        Ok(rpc(w, "paycore.send.pump", json!({}))?.checked()?["broadcast"].clone())
+    };
+    // the chain layer has gone on to a block the wallet does not read
+    *a.selected.borrow_mut() = Some((99, [9; 32]));
+    assert_eq!(pump(&mut a)?, json!([{"op": op, "outcome": "accepted"}]));
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), 2, "and again, in case the nodes forget it");
+    *a.answer.borrow_mut() = Broadcast::Rejected;
+    for _ in 0..3 { assert_eq!(pump(&mut a)?, json!([])); }
+    assert_eq!(a.posted.borrow().len(), 3, "a refusal ends it for now");
+    let by_hand = rpc(&mut a, "paycore.send.broadcast", json!({"op": op}))?.checked()?;
+    assert_eq!(by_hand["outcome"], "unknown");
+    let told = rpc(&mut a, "paycore.send.status", json!({"op": op}))?.checked()?;
+    assert_eq!(told["broadcasts"], json!({"accepted": 1, "rejected": 0, "unknown": 0}));
+    // without a verified chain nothing is handed over
+    *a.selected.borrow_mut() = None;
+    assert!(rpc(&mut a, "paycore.send.broadcast", json!({"op": op}))?.is_err());
+    *keys.lock().ok().checked()? = Some(Box::new(kc(1)?));
+    rpc(&mut a, "paycore.money.unlock", json!({}))?.checked()?;
+    // an ordinary wallet again: behind the chain it waits
+    *a.selected.borrow_mut() = Some((99, [9; 32]));
+    let posted = a.posted.borrow().len();
+    assert_eq!(pump(&mut a)?, json!([]));
+    assert_eq!(a.posted.borrow().len(), posted);
+    Ok(())
+}

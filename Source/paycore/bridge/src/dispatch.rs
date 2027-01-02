@@ -11,13 +11,20 @@ mod invoice;
 mod contacts;
 mod transport;
 mod chain;
+mod money;
+pub use money::KeySlot;
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn dispatch(&mut self, method: &str, p: &Params<'_>) -> Result<Value, Fail> {
+        self.may_call(method)?;
         self.explain_mined_payments();
         match method {
             "paycore.info" => self.rpc_info(),
             "paycore.address" => self.rpc_address(),
+            // ----- the key to the coins (ADR-098)
+            "paycore.money.status" => self.rpc_money_status(),
+            "paycore.money.lock" => self.rpc_money_lock(p),
+            "paycore.money.unlock" => self.rpc_money_unlock(),
             // ----- the wallet's outputs and the owner's marks (K195)
             "paycore.outputs.list" => self.rpc_outputs_list(),
             "paycore.outputs.keep" => self.rpc_outputs_keep(p),

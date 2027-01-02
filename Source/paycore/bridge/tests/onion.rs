@@ -49,6 +49,10 @@ struct Tor {
     answers: Vec<String>,
     up: bool,
     refuse_reply: bool,
+    /// whether the process can go on without the key of its address, and the
+    /// key it was last given (ADR-098)
+    works_without_key: bool,
+    told_key: Option<Option<[u8; 32]>>,
     /// how often a wallet's Tor was retired and started again for a route change
     suspends: u32,
     resumes: u32,
@@ -60,6 +64,11 @@ struct Wire {
 }
 
 impl Onion for Wire {
+    fn set_address_key(&mut self, key: Option<(&[u8; 32], &[u8; 32])>) -> bool {
+        let mut tor = self.tor.borrow_mut();
+        tor.told_key = Some(key.map(|(_, public)| *public));
+        tor.works_without_key
+    }
     fn suspend_network(&mut self) {
         let mut tor = self.tor.borrow_mut();
         tor.suspends = tor.suspends.saturating_add(1);
@@ -1208,5 +1217,51 @@ fn a_failed_save_stops_every_helper_whatever_was_kept() -> TestResult {
         nostr_starts: 2, nostr_stops: 1, onion_suspends: 1, onion_resumes: 0, glaux_suspends: 1, chain_suspends: 1, ..before
     });
     assert_eq!(w.asks()?, 0);
+    Ok(())
+}
+
+/// Locking the money takes the key of the address from the Tor process, and
+/// the payment that waited there is not answered later. A process that cannot
+/// go on without the key is ended (ADR-098).
+#[test]
+fn the_tor_process_keeps_no_key_while_the_money_is_locked() -> TestResult {
+    for works_without_key in [true, false] {
+        let World { tor, mut a, mut b, .. } = world()?;
+        tor.borrow_mut().works_without_key = works_without_key;
+        let p = prepare(&mut a, &b.address, GRIN)?;
+        a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
+        assert_eq!(b.pump()?, vec!["needs_approval"]);
+        let ask = b.status()?["asks"][0].clone();
+        let keys = std::sync::Arc::new(std::sync::Mutex::new(None));
+        b.b.set_money_keys(keys.clone());
+        let signed = b.signatures();
+        b.rpc("paycore.money.lock", json!({}))?.checked()?;
+        assert_eq!(tor.borrow().told_key, Some(None));
+        assert_eq!(b.status()?["asks"], json!([]));
+        assert_eq!(b.status()?["phase"], if works_without_key { "listening" } else { "none" });
+        let refused = b.rpc("paycore.onion.accept", approval(&ask))?.err().checked()?;
+        assert_eq!(refused.pointer("/data/kind"), Some(&json!("money_locked")));
+        *keys.lock().ok().checked()? = Some(Box::new(kc(2)?));
+        b.rpc("paycore.money.unlock", json!({}))?.checked()?;
+        assert_eq!(tor.borrow().told_key, Some(works_without_key.then_some(b.address)));
+        assert!(b.rpc("paycore.onion.accept", approval(&ask))?.is_err(), "its sender was let go");
+        assert_eq!(b.signatures(), signed);
+    }
+    Ok(())
+}
+
+/// What takes money with nobody at the screen cannot go on without the key:
+/// the money is not locked under it, and a locked wallet does not start it.
+#[test]
+fn money_is_not_locked_under_payouts_or_an_expected_withdrawal() -> TestResult {
+    let World { mut b, .. } = world()?;
+    b.rpc("paycore.onion.payouts", json!({"on": true, "min_amount": (2 * GRIN).to_string()}))?.checked()?;
+    assert!(b.rpc("paycore.money.lock", json!({"give_up": true}))?.is_err());
+    b.rpc("paycore.onion.payouts", json!({"on": false}))?.checked()?;
+    b.b.set_onion_withdrawals(std::iter::once(GRIN).collect());
+    assert!(b.rpc("paycore.money.lock", json!({}))?.is_err());
+    assert!(!b.b.core().money_locked());
+    b.rpc("paycore.money.lock", json!({"give_up": true}))?.checked()?;
+    assert!(b.b.core().money_locked() && !b.b.withdrawal_may_accept());
     Ok(())
 }

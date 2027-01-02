@@ -74,6 +74,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_receive_expire(&mut self) -> Result<Value, Fail> {
+        if self.missed_blocks {
+            // One of them may have been paid in a block that was not read.
+            return Ok(json!({ "closed": 0 }));
+        }
         let now = self.ports.clock.confirmed_time();
         let closed = self.core.drafts_expire(now)?;
         Ok(json!({ "closed": closed }))

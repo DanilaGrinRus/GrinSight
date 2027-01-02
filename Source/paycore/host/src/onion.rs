@@ -84,8 +84,8 @@ impl RequestIds {
 pub struct HostOnion {
     clock: LocalClock,
     given: OnionProgram,
-    secret: Zeroizing<[u8; 32]>,
-    public: [u8; 32],
+    /// Both halves of the key of the address; `None` while the money is locked.
+    address: Option<(Zeroizing<[u8; 32]>, [u8; 32])>,
     stage: Stage,
     /// Since when the process says its Tor has failed.
     failed_since: Option<Instant>,
@@ -115,8 +115,7 @@ impl HostOnion {
             stage: Stage::Down(clock.now(), String::new()),
             clock,
             given: given.clone(),
-            secret: secret.clone(),
-            public: *public,
+            address: Some((secret.clone(), *public)),
             failed_since: None,
             last_check: None,
             tries: 0,
@@ -137,11 +136,23 @@ impl HostOnion {
         self.requests.begin();
         self.last_check = None;
         self.given.off.set_tor_up(false);
+        let (secret, public) = match &self.address {
+            Some((secret, public)) => (secret.clone(), *public),
+            // The process wants a pair that fits. This one names nobody.
+            None => match passing_key() {
+                Some(pair) => pair,
+                None => {
+                    self.failures = self.failures.saturating_add(1);
+                    self.stage = Stage::Down(self.clock.now(), "the random generator failed".into());
+                    return;
+                }
+            },
+        };
         let config = Config {
-            secret: *self.secret,
-            public: self.public,
+            secret: *secret,
+            public,
             data_dir: self.given.data_dir.clone(),
-            listen: true,
+            listen: self.address.is_some(),
             // read at every start: a change is taken up when the process is next started
             tor_bridges: self.given.off.bridge_text(),
         };
@@ -271,7 +282,28 @@ impl HostOnion {
     }
 }
 
+/// A key made for one start of a Tor that announces no address.
+fn passing_key() -> Option<(Zeroizing<[u8; 32]>, [u8; 32])> {
+    let mut secret = Zeroizing::new([0u8; 32]);
+    getrandom::getrandom(secret.as_mut()).ok()?;
+    let public = ed25519_dalek::SigningKey::from_bytes(&secret).verifying_key().to_bytes();
+    Some((secret, public))
+}
+
 impl Onion for HostOnion {
+    fn set_address_key(&mut self, key: Option<(&[u8; 32], &[u8; 32])>) -> bool {
+        self.address = key.map(|(secret, public)| (Zeroizing::new(*secret), *public));
+        // The process that has the key ends first, to its end: two never
+        // announce one address, and this one's copy goes with it.
+        self.stage = Stage::Down(self.clock.now(), String::new());
+        self.failures = 0;
+        if self.given.off.onion_allowed() {
+            self.launch();
+        } else {
+            self.down(TOR_OFF);
+        }
+        true
+    }
     fn suspend_network(&mut self) {
         self.down(TOR_OFF);
     }
@@ -339,6 +371,27 @@ mod tests {
         given.off.replace_route(tor("")?);
         onion.turn = crate::chain::bridges_turn(&given.off);
         Ok(onion)
+    }
+
+    /// With the money locked the process is started without the address: no
+    /// copy of its key stays here, and the key that fits comes back.
+    #[test]
+    fn the_address_key_is_dropped_and_given_back() -> TestResult {
+        let mut onion = observer()?;
+        onion.given.program = PathBuf::new();
+        assert!(onion.set_address_key(None));
+        assert!(onion.address.is_none());
+        let (secret, public) = passing_key().checked()?;
+        assert_eq!(ed25519_dalek::SigningKey::from_bytes(&secret).verifying_key().to_bytes(), public);
+        assert_ne!(passing_key().checked()?.1, public);
+        assert!(onion.set_address_key(Some((&secret, &public))));
+        assert!(onion.address.as_ref().is_some_and(|(kept, named)| **kept == *secret && *named == public));
+        // with Tor switched off nothing is started by this
+        onion.given.off.replace_route(direct()?);
+        let tries = onion.tries;
+        assert!(onion.set_address_key(None));
+        assert_eq!(onion.tries, tries);
+        Ok(())
     }
 
     #[test]

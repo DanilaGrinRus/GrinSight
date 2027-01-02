@@ -494,6 +494,17 @@ fn chain(secrets: &Secrets) -> (Identity, u64) {
     )
 }
 
+/// Where the key to the coins is laid down for the worker to take (ADR-098).
+pub(crate) type MoneyKeys = fly_paycore_bridge::KeySlot<ExtKeychain>;
+
+/// The key to the coins, on the heap from its making: handing it over moves a
+/// pointer. It is made on a thread of its own, whose stack goes back to the
+/// system with whatever the making left there.
+pub(crate) fn money_key(secrets: &Secrets) -> Result<Box<ExtKeychain>, Fail> {
+    fly_paycore_wallet::on_a_stack_of_its_own(|| keychain(secrets).map(Box::new))
+        .ok_or_else(|| other("no thread for the key"))?
+}
+
 fn keychain(secrets: &Secrets) -> Result<ExtKeychain, Fail> {
     ExtKeychain::from_seed(&secrets.seed, secrets.network != Network::Main)
         .map_err(|_| other("the seed is not usable"))
@@ -558,13 +569,13 @@ pub(crate) fn open(
     routes: fly_paycore_bridge::PersonRoutes,
 ) -> Result<(HostBridge, Opened), Fail> {
     let (identity, maturity) = chain(secrets);
-    let keychain = keychain(secrets)?;
+    let keychain = money_key(secrets)?;
     // Keep the legacy lock from before guard preparation through the open
     // wallet's lifetime. The profile lease is held by the caller.
     let locked = lock_existing_journal(places, &secrets.instance)?;
     let (guard, guard_key) = guard(places, secrets, reset_guard)?;
     let root = RootKey::new(*secrets.root);
-    let (core, found) = Core::open_locked(locked, guard, &root, identity, keychain, maturity).map_err(|e| match e {
+    let (core, found) = Core::open_boxed(locked, guard, &root, identity, keychain, maturity).map_err(|e| match e {
         fly_paycore_wallet::CoreError::Open(why) => Fail::Other(format!("the journal did not open: {why}")),
         _ => other("the journal did not open"),
     })?;

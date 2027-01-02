@@ -145,6 +145,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.mailboxes.for_reply(&id).and_then(|m| m.incoming_info(&id)).ok().map(|(saved, _)| saved)
         };
         if sent {
+            self.read_requests.retain(|(read, _)| *read != id);
             self.finish_payment(&id)?;
         }
         Ok(json!({ "sent": sent, "stored": stored, "expired": outcome == Published::Expired }))
@@ -159,6 +160,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.remember_given(fingerprint, from, None);
         }
         self.approvals.retain(|item| item.id != id);
+        self.read_requests.retain(|(read, _)| *read != id);
         Ok(json!({}))
     }
 

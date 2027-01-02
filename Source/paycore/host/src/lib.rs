@@ -40,6 +40,8 @@ pub mod onion;
 pub mod profile;
 pub mod contact_v2;
 mod session;
+mod wiped_input;
+pub use wiped_input::WipedInput;
 mod checkpoints;
 mod own_point;
 pub mod tor_bridges;
@@ -257,6 +259,9 @@ struct HostParams {
     /// owner switched on with the password to be taken with nobody there stays on.
     #[serde(default)]
     keep_payouts: bool,
+    /// Lock the money although payments are under way: they are cancelled.
+    #[serde(default)]
+    give_up: bool,
     /// `host.miner.payouts`: take payouts by themselves, from this sum in nanogrin.
     on: Option<bool>,
     min_amount: Option<String>,
@@ -738,6 +743,8 @@ struct OpenWallet {
     short_password: bool,
     own_point: Option<Arc<own_point::OwnPoint>>,
     other_addresses: Option<other_coins::Addresses>,
+    /// Where the key to the coins is laid down for the worker (ADR-098).
+    money_keys: session::MoneyKeys,
     /// Raised while the window is locked: nothing is accepted by itself.
     held: Arc<AtomicBool>,
     /// The words are not written down yet: nothing is received (ADR-079). It
@@ -850,6 +857,10 @@ fn short_password(p: &Option<Secret>) -> bool {
 
 /// The wallet process's own switch for payouts. The window reaches it only
 /// through `host.miner.payouts`, which asks for the password.
+/// The stack a request with secrets reaches on the host's own thread, which has
+/// one megabyte on Windows.
+const REQUEST_STACK: usize = 256 * 1024;
+
 const PAYOUTS: &str = "paycore.onion.payouts";
 
 /// The message key (Nostr identity) leaves or enters the wallet only
@@ -1687,6 +1698,8 @@ impl Host {
         };
         let held = Arc::new(AtomicBool::new(false));
         let worker_held = held.clone();
+        let money_keys = session::MoneyKeys::default();
+        let worker_keys = Arc::clone(&money_keys);
         let words_due = Arc::new(AtomicBool::new(secrets.backup_pending));
         let worker_due = Arc::clone(&words_due);
         let copy_stopped = Arc::new(AtomicBool::new(false));
@@ -1699,6 +1712,7 @@ impl Host {
                 let (bridge, outcome) = match session {
                     Ok((mut bridge, opened)) => {
                         bridge.set_payouts_hold(worker_held);
+                        bridge.set_money_keys(worker_keys);
                         bridge.close_receiving_while(worker_due);
                         (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
                             contact_worker, contacts, worker_copy))), Ok((opened, addresses)))
@@ -1730,6 +1744,7 @@ impl Host {
                     witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
+                    money_keys,
                     held,
                     words_due,
                     copy_stopped,
@@ -1884,6 +1899,14 @@ impl Host {
             "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
             "host.decline_genesis_transfer" => self.decline_genesis_transfer(),
             "host.export_checkpoint" => self.export_checkpoint(&p),
+            "host.money.lock" => match self.money_call(id, "paycore.money.lock", json!({"give_up": p.give_up})) {
+                Ok(text) => return Zeroizing::new(text),
+                Err(e) => Err(e),
+            },
+            "host.money.unlock" => match self.money_unlock(id, &p) {
+                Ok(text) => return Zeroizing::new(text),
+                Err(e) => Err(e),
+            },
             "host.lock" => {
                 self.lock();
                 Ok(json!({}))
@@ -1943,6 +1966,26 @@ impl Host {
         // marked before the call: an answer that is lost must not hide them
         self.payouts_on |= on;
         self.payouts_call(id, params)
+    }
+
+    /// Take the key to the coins back for the password (ADR-098). It goes to
+    /// the worker through memory; the request only says that it is there.
+    fn money_unlock(&self, id: &Value, p: &HostParams) -> Result<String, HostFail> {
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        let pass = password(&p.password, "password")?;
+        let key = session::money_key(&self.profile_for_session(&pass)?)?;
+        let lay = |key| *wallet.money_keys.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = key;
+        lay(Some(key));
+        let answered = self.money_call(id, "paycore.money.unlock", json!({}));
+        // A worker that was too busy to take it must not find it later.
+        lay(None);
+        answered
+    }
+
+    fn money_call(&self, id: &Value, method: &str, params: Value) -> Result<String, HostFail> {
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+        wallet.runner.call(&line).map_err(HostFail::from)
     }
 
     fn payouts_call(&self, id: &Value, params: Value) -> Result<String, HostFail> {
@@ -2037,6 +2080,9 @@ impl Host {
         if method == PAYOUTS {
             return answer(&id, Err(fail(-32601, "method_not_found", "payouts are switched with the password: host.miner.payouts")));
         }
+        if matches!(method, "paycore.money.lock" | "paycore.money.unlock") {
+            return answer(&id, Err(fail(-32601, "method_not_found", "the money is locked and unlocked through host.money.*")));
+        }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
             Some(_) if method == CHECKPOINTS && !window_checkpoint_action(line) => {
@@ -2091,7 +2137,7 @@ fn window_checkpoint_action(line: &str) -> bool {
 fn background_request(method: &str, id: &Value, line: &str) -> bool {
     let marker = id.as_str().unwrap_or_default();
     match method {
-        "host.status" | "host.window.suspend" | "host.unlock" | "host.lock" => true,
+        "host.status" | "host.window.suspend" | "host.unlock" | "host.lock" | "host.money.lock" => true,
         "paycore.send.status" => marker.starts_with("core-payment-notice-"),
         "host.glaux.discovery_active" => marker.starts_with("core-lan-discovery-"),
         CHECKPOINTS if marker.starts_with("core-genesis-power-") => {
@@ -2223,6 +2269,8 @@ where
                         #[allow(clippy::disallowed_methods, reason = "only measured, for the log")]
                         let started = std::time::Instant::now();
                         let reply = host.handle(text);
+                        // The words, the password or a key may have gone through here.
+                        fly_paycore_bridge::runner::wipe_stack(REQUEST_STACK);
                         note_request(text, started, &reply);
                         reply
                     }

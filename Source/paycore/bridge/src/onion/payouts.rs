@@ -77,6 +77,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Switch payouts on with the smallest sum to take. The host asks for the
     /// password before it does.
     pub(crate) fn set_payouts(&mut self, least: u64) -> Result<(), Fail> {
+        self.core.require_money()?;
         if least < PAYOUT_MIN_THRESHOLD {
             return Err(CoreError::Refused("the smallest payout is below 1 GRIN").into());
         }
@@ -92,11 +93,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     /// Let the till accept payments of its open orders by itself. Payouts end.
     pub(crate) fn set_till_leave(&mut self) -> Result<(), Fail> {
+        self.core.require_money()?;
         if self.onion.expected.is_none() {
             return Err(CoreError::Refused("the orders of the till cannot be read").into());
         }
         self.onion.payouts.leave = Leave::Till;
         Ok(())
+    }
+
+    /// Whether the owner lets payments be taken with nobody at the screen.
+    pub(crate) fn takes_by_itself(&self) -> bool {
+        self.onion.payouts.leave != Leave::Nothing
+    }
+
+    /// Whether an exchange was asked to pay to this address and has not yet.
+    pub(crate) fn expects_withdrawal(&self) -> bool {
+        !self.onion.withdrawals.is_empty()
     }
 
     /// End what is on, or only the one that is named.
@@ -137,6 +149,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.onion.payouts.held.as_ref().is_some_and(|held| held.load(Ordering::SeqCst)) {
             return false;
         }
+        if self.core.money_locked() { return false; }
         // Without a position of its own the wallet could miss the block with
         // the money, and no record would say that there was any.
         self.core.tip().is_some() && self.ports.chain.payout_receive_allowed() && self.ports.chain.rangeproofs_authenticated()
@@ -193,6 +206,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             return Some(refused(rpc, NOT_TAKEN));
         };
         self.onion.payouts.remember(summary.id);
+        self.tor_answered = Some(self.ports.local.now());
         Some((Some(rpc_ok(rpc, reply)), json!({
             "kind": "payout_answered",
             "via": "tor",

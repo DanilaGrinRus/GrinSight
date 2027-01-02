@@ -36,6 +36,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
+pub mod memory;
 #[cfg(windows)]
 mod dpapi;
 #[cfg(windows)]

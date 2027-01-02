@@ -85,6 +85,10 @@ fn source(seed: &[u8], network: Network) -> Option<(ExtKeychain, Hkdf<Sha256>)> 
 /// The key a wallet signs its published contact with, always the same: the
 /// words bring it back, and a contact published anew replaces the former one.
 pub(crate) fn contact_secret(seed: &[u8], network: Network) -> Option<Zeroizing<[u8; 32]>> {
+    fly_paycore_wallet::on_a_stack_of_its_own(|| contact_secret_here(seed, network)).flatten()
+}
+
+fn contact_secret_here(seed: &[u8], network: Network) -> Option<Zeroizing<[u8; 32]>> {
     let (keychain, hk) = source(seed, network)?;
     (0u8..8).find_map(|round| {
         let mut key = Zeroizing::new([0u8; 32]);
@@ -97,6 +101,10 @@ pub(crate) fn contact_secret(seed: &[u8], network: Network) -> Option<Zeroizing<
 
 /// The keys of the copy for this seed and network.
 pub(crate) fn derive(seed: &[u8], network: Network) -> Option<Keys> {
+    fly_paycore_wallet::on_a_stack_of_its_own(|| derive_here(seed, network)).flatten()
+}
+
+fn derive_here(seed: &[u8], network: Network) -> Option<Keys> {
     let (keychain, hk) = source(seed, network)?;
     let network = network_byte(network);
     let secp = keychain.secp();

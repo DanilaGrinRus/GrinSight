@@ -46,6 +46,10 @@ pub(crate) struct Key(Zeroizing<[u8; 32]>);
 impl Key {
     /// A hardened path no output and no account uses.
     pub(crate) fn derive(seed: &[u8], network: Network) -> Option<Self> {
+        fly_paycore_wallet::on_a_stack_of_its_own(|| Self::derive_here(seed, network)).flatten()
+    }
+
+    fn derive_here(seed: &[u8], network: Network) -> Option<Self> {
         let keychain = ExtKeychain::from_seed(seed, network != Network::Main).ok()?;
         let id = ExtKeychain::derive_key_id(2, HARDENED | 0x4753_4231, HARDENED | 0x434F_5059, 0, 0);
         let mut child = keychain.derive_key(0, &id, SwitchCommitmentType::None).ok()?;

@@ -156,7 +156,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn slate_in(&mut self, p: &Params<'_>) -> Result<Vec<u8>, Fail> {
         let text = p.text("slate")?;
         self.decode_text(text)
-            .map_err(|e| fail(-32030, "codec", &e))
+            .map_err(|e| if self.core.money_locked() { CoreError::MoneyLocked.into() } else { fail(-32030, "codec", &e) })
     }
 
     pub(crate) fn slate_out(&mut self, slate: &[u8]) -> Result<Value, Fail> {

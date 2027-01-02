@@ -1597,6 +1597,12 @@ impl Service {
             if result.is_ok() { self.login_owner = Some(owner); }
             return result;
         }
+        // Each of these ends in a signature of this wallet. Said before anything
+        // is asked of the exchange or given up there (ADR-098).
+        if bridge.core().money_locked() && matches!(method, "withdraw_prepare" | "withdraw_confirm"
+            | "tor_withdraw_prepare" | "tor_withdraw_confirm" | "deposit_prepare" | "deposit_confirm") {
+            return Err(fail(-32027, "money_locked", ""));
+        }
         if method == "withdraw_prepare" {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -1755,6 +1761,9 @@ impl Service {
     }
 
     pub(super) fn poll(&mut self, bridge: &mut HostBridge) {
+        use funding::Wallet;
+        bridge.expect_offer(self.saved.movement.as_ref().is_some_and(|m| m.kind == funding::Kind::Withdrawal
+            && matches!(m.stage, funding::Stage::Starting | funding::Stage::Offered)));
         self.connection();
         if self.address_lookup.as_ref().is_some_and(|q| self.clock.since(q.started) >= Duration::from_secs(120)) {
             self.address_lookup = None;

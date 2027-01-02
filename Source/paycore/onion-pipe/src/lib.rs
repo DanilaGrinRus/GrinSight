@@ -186,6 +186,11 @@ pub trait Onion {
     fn suspend_network(&mut self) {}
     /// Begin a permitted connection after a route change without waiting for bootstrap.
     fn resume_network(&mut self) {}
+    /// Go on without the key of the address (`None`): nothing is announced and
+    /// nothing arrives, and no copy of the secret half is kept. Or announce
+    /// the address again with both halves. `false`: this one cannot, and is
+    /// ended by its owner instead.
+    fn set_address_key(&mut self, _key: Option<(&[u8; 32], &[u8; 32])>) -> bool { false }
     /// Start posting `body` to the onion service of the address key `to`.
     /// `false`: not taken, nothing was sent. The outcome comes as
     /// [`Event::Posted`] with the same ticket.
