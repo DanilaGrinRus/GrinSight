@@ -436,6 +436,18 @@ fn a_liar_does_not_close_a_good_file_to_the_others() {
 }
 
 #[test]
+fn a_name_that_leads_home_is_not_connected() {
+    let home: Vec<SocketAddr> = ["127.0.0.1:3000", "192.168.1.5:3000", "10.1.2.3:3000", "172.16.0.9:3000", "169.254.1.1:3000", "100.64.0.1:3000",
+        "0.0.0.0:3000", "[::1]:3000", "[fd00::5]:3000", "[fe80::1]:3000", "[::ffff:192.168.1.5]:3000"].iter().map(|text| text.parse().unwrap()).collect();
+    let public: SocketAddr = "8.8.8.8:3000".parse().unwrap();
+    let name = Source::read("points.example.org:3000").unwrap();
+    assert!(name.kept(home.clone()).is_empty());
+    assert_eq!(name.kept([home.as_slice(), &[public]].concat()), [public]);
+    // an address of the home network is asked when the owner typed it in
+    assert_eq!(Source::read("192.168.1.5:3000").unwrap().kept(vec![home[1]]), [home[1]]);
+}
+
+#[test]
 fn a_silent_source_is_asked_again_but_three_requests_are_a_round() {
     let server = Server::open(here(), |_, _| true).unwrap();
     let (mut client, now) = (Client::default(), Instant::now());

@@ -136,12 +136,18 @@ impl Source {
         self.0.parse::<SocketAddr>().is_ok_and(|addr| !route.allowed(addr.ip()))
     }
 
-    /// A name is looked up anew each time and leads to public addresses only.
-    fn connect(&self, route: &Route, within: Duration, stop: &AtomicBool) -> io::Result<TcpStream> {
-        let mut found = route.lookup(&self.0, None);
+    /// Where the source may be reached of what was found for it: a name leads to
+    /// public addresses only, whatever the one who answers for it says.
+    fn kept(&self, mut found: Vec<SocketAddr>) -> Vec<SocketAddr> {
         if self.0.parse::<SocketAddr>().is_err() {
             found.retain(|addr| crate::bulk_peers::permitted(*addr, false));
         }
+        found
+    }
+
+    /// A name is looked up anew each time.
+    fn connect(&self, route: &Route, within: Duration, stop: &AtomicBool) -> io::Result<TcpStream> {
+        let found = self.kept(route.lookup(&self.0, None));
         let until = after(within)?;
         let mut failed = io::Error::from(io::ErrorKind::NotFound);
         for (addr, waiting) in found.iter().zip((1..=u32::try_from(found.len()).unwrap_or(u32::MAX)).rev()) {
