@@ -488,6 +488,8 @@ pub(crate) fn contacts(args: &Value, testnet: bool) -> Answer {
         let address = contact.get("address").and_then(Value::as_str).and_then(hex32);
         Some(json!({
             "key": key, "name": shown(foreign_line(name, NAME_CHARS)), "raw_name": name,
+            // two names that read the same are told apart by nobody: for comparing only
+            "reads": crate::names::name_as_read(name),
             "npub": contact.get("npub").and_then(Value::as_str).map(|npub| foreign_line(npub, 80).text),
             "address": address.map(|key| address_view(&address_of_key(&key, testnet))), "address_key": address.map(|key| hex(&key)),
             "glaux": glaux, "checked": flag(contact, "checked"), "level": level(contact), "automatic": flag(contact, "automatic"), "linked_key": contact.get("linked_key").and_then(Value::as_str), "left_address": flag(contact, "left_address"), "address_claimed": flag(contact, "address_claimed"),

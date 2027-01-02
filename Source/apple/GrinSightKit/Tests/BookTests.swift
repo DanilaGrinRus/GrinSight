@@ -63,7 +63,7 @@ final class BookTests: XCTestCase {
     }
 
     private func person(_ key: String, _ more: [String: JSONValue] = [:]) throws -> Contact {
-        var fields: [String: JSONValue] = ["key": .string(key), "raw_name": "Ada", "name": ["text": "Ada"], "active": true]
+        var fields: [String: JSONValue] = ["key": .string(key), "raw_name": "Ada", "reads": "ada", "name": ["text": "Ada"], "active": true]
         fields.merge(more) { $1 }
         return try XCTUnwrap(Contact(.object(fields)))
     }
@@ -106,11 +106,11 @@ final class BookTests: XCTestCase {
 
     func testTwoEntriesThatReadAlikeAreAskedAbout() throws {
         let nostr = try person("n")
-        let mail = try person("g", ["glaux": true, "raw_name": "ADA "])
+        let mail = try person("g", ["glaux": true])
         XCTAssertEqual(offered([nostr, mail]), ["g", "n"])
         // the same address is enough, and another one contradicts the name
         let here = try person("n", ["address_key": "1"])
-        XCTAssertEqual(offered([here, try person("g", ["glaux": true, "raw_name": "Eve", "address_key": "1"])]), ["g", "n"])
+        XCTAssertEqual(offered([here, try person("g", ["glaux": true, "raw_name": "Eve", "reads": "eve", "address_key": "1"])]), ["g", "n"])
         XCTAssertEqual(offered([here, try person("g", ["glaux": true, "address_key": "2"])]), [nil, nil])
         // two on either side: nobody is offered anything
         XCTAssertEqual(offered([nostr, mail, try person("h", ["glaux": true])]), [nil, nil, nil])
@@ -120,6 +120,19 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(offered([nostr, try person("g", ["glaux": true, "active": false])]), [nil, nil])
         XCTAssertEqual(offered([nostr, try person("g", ["glaux": true, "left_address": true])]), [nil, nil])
         XCTAssertEqual(offered([nostr, try person("m")]), [nil, nil])
+    }
+
+    /// The names go through the rule of the other windows: letters of another
+    /// alphabet, case, accents and hidden signs make no second person.
+    func testLookAlikeLettersReadAsOneName() throws {
+        for (other, asked) in [("ADA ", true), ("\u{0410}d\u{0430}", true), ("\u{00c1}da", true), ("A\u{200b}da", true), ("Adam", false), ("", false)] {
+            let rows = try Rules.call("view.contacts", ["network": "test", "contacts": [
+                ["key": "n", "name": "Ada", "channel_active": true],
+                ["key": "g", "name": .string(other), "transport": "glaux", "channel_active": true, "needs_signed_invite": false],
+            ]])
+            let book = rows.array.compactMap(Contact.init)
+            XCTAssertEqual(offered(book), asked ? ["g", "n"] : [nil, nil], other)
+        }
     }
 
     func testAMeasurementNamesNoSecret() {

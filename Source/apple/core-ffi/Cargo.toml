@@ -17,6 +17,7 @@ fly-ui-rules = { path = "../../ui/rules" }
 fly-update = { path = "../../update", features = ["fetch"] }
 serde_json = "1"
 tempfile = "3"
+unicode-normalization = "=0.1.26"
 url = "2"
 zeroize = "1"
 

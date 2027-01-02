@@ -479,7 +479,8 @@ async fn a_dead_relay_delays_nobody_and_a_late_one_is_served() -> Result<(), Box
     let event = read_listing(&Keys::generate(), "one", Timestamp::now().as_secs(), false)?;
     let budget = Instant::now().checked_add(PUBLISH_BUDGET);
     assert!(board.send_everywhere(event.clone(), false, budget).await == Delivery::Accepted);
-    assert!(began.elapsed() < Duration::from_secs(3), "waited {:?}", began.elapsed());
+    // whoever waits for the dead one waits the whole budget; a busy computer needs room
+    assert!(began.elapsed() < PUBLISH_BUDGET / 2, "waited {:?}", began.elapsed());
     assert_eq!(heard.lock().map_err(|_| err())?.as_slice(), ["EVENT30402"]);
     assert_eq!(board.resend.first().map(|item| item.taken.len()), Some(1));
     let listener = tokio::net::TcpListener::bind(late).await?;

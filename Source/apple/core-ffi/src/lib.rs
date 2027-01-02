@@ -46,6 +46,9 @@ mod bridge_search;
 mod clock;
 #[path = "../../../ui/app/src/own_nodes.rs"]
 mod own_nodes;
+#[allow(dead_code)]
+#[path = "../../../paycore/board-pipe/src/names.rs"]
+mod names;
 #[allow(dead_code, clippy::indexing_slicing, clippy::string_slice)]
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
@@ -221,7 +224,7 @@ mod tests {
         let dependencies = manifest.split("[dependencies]").nth(1).unwrap_or_default();
         for line in dependencies.lines().map(str::trim).filter(|line| line.contains('=') && !line.starts_with('[')) {
             let name = line.split([' ', '=', '.']).next().unwrap_or_default();
-            assert!(["fly-safe-display", "fly-ui-rules", "fly-paycore-clock", "serde_json", "tempfile", "zeroize", "rustix", "fly-update", "url"].contains(&name), "{name}");
+            assert!(["fly-safe-display", "fly-ui-rules", "fly-paycore-clock", "serde_json", "tempfile", "zeroize", "rustix", "fly-update", "url", "unicode-normalization"].contains(&name), "{name}");
         }
     }
 }

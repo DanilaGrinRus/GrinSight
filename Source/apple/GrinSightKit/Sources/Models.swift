@@ -258,6 +258,9 @@ public struct Contact: Sendable, Equatable, Identifiable {
     public let key: String
     public let name: Rules.Shown
     public let rawName: String
+    /// The name as an eye reads it, by the rule of the other windows: without
+    /// case, accents, hidden signs and the difference of look-alike letters.
+    let reads: String
     public let npub: String?
     public let address: Rules.Address?
     public let addressKey: String?
@@ -284,6 +287,7 @@ public struct Contact: Sendable, Equatable, Identifiable {
         self.key = key
         name = Rules.Shown(value["name"])
         rawName = value["raw_name"].string ?? ""
+        reads = value["reads"].string ?? ""
         npub = value["npub"].filled
         address = Rules.Address(value["address"])
         addressKey = value["address_key"].filled
@@ -352,14 +356,11 @@ public struct Contact: Sendable, Equatable, Identifiable {
     }
 
     private func onlyAlike(in contacts: [Contact]) -> Contact? {
-        func reads(_ contact: Contact) -> String {
-            contact.rawName.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-        }
         guard active, !leftAddress, linkedKey == nil else { return nil }
         let others = contacts.filter { other in
             guard other.isGlaux != isGlaux, other.active, !other.leftAddress, other.linkedKey == nil else { return false }
             if let one = addressKey, let two = other.addressKey { return one == two }
-            return !reads(self).isEmpty && reads(self) == reads(other)
+            return !reads.isEmpty && reads == other.reads
         }
         return others.count == 1 ? others[0] : nil
     }
