@@ -393,15 +393,6 @@ msgstr "Неполадки"
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "С открытия кошелька неполадок не было."
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "Вручную: каждый платёж — текст, который вы передаёте сами."
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor: платёж контакту или на адрес grin1 доставляется сам."
-
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Выбран Tor, но доставка сейчас не работает: платежи передаются вручную."
-
 msgid "The password is twelve characters or longer."
 msgstr "В пароле двенадцать знаков или больше."
 
@@ -542,9 +533,6 @@ msgstr "Включить"
 
 msgid "Cancel"
 msgstr "Отмена"
-
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor выключен: каждый платёж — текст, который вы передаёте сами."
 
 msgid "Send to the network again"
 msgstr "Отправить в сеть ещё раз"
@@ -819,9 +807,6 @@ msgstr "Лицензия шрифта"
 msgid "Nostr relay settings"
 msgstr "Настройки релея Nostr"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "Платежи контактам передаются вручную через Slatepack. Платежи на адрес grin1 по-прежнему идут через Tor."
-
 msgid "This choice could not be saved."
 msgstr "Не удалось сохранить выбор."
 
@@ -846,9 +831,6 @@ msgstr "Это разрешает доставку и тех сообщений 
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Прокси видит ваш IP и разрешает имена релеев."
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "Платежи контактам доставляются по выбранному маршруту Nostr."
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "Пока доставка недоступна, выберите маршрут Nostr или передайте Slatepack вручную."
 
@@ -860,9 +842,6 @@ msgstr "Включить Tor"
 
 msgid "Direct connection"
 msgstr "Напрямую"
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "Выбирайте контакты GlauxMail в окне отправки."
 
 msgid "Listening"
 msgstr "Слушает"
@@ -926,9 +905,6 @@ msgstr "Срок доставки сохранённого ответа на п�
 
 msgid "Use at least twelve characters for the new password."
 msgstr "Для нового пароля нужно не меньше двенадцати символов."
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "Автоприём: платежи от проверенных контактов Nostr могут приниматься автоматически. Остальные платежи нужно подтвердить."
 
 msgid "Collapse {}"
 msgstr "Свернуть {}"
@@ -2000,9 +1976,6 @@ msgstr "созревает"
 
 msgid "not to be spent"
 msgstr "не тратить"
-
-msgid "in all"
-msgstr "всего"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "Поиск ваших денег ещё идёт: сумма может вырасти."
@@ -3836,9 +3809,6 @@ msgstr "Найти"
 msgid "No contacts by a Goblin name yet."
 msgstr "Контактов по имени Goblin пока нет."
 
-msgid "Check My listings"
-msgstr "Проверьте «Мои объявления»"
-
 msgid "Copy text"
 msgstr "Скопировать текст"
 
@@ -4415,9 +4385,6 @@ msgstr "Повторить напрямую"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "Вместо просроченного приглашения будет создано новое."
-
-msgid "Unread in groups: {}"
-msgstr "Непрочитанных в группах: {}"
 
 msgid "Contact offers GlauxMail"
 msgstr "Контакт предлагает GlauxMail"
@@ -5082,15 +5049,6 @@ msgstr "Добавить Nostr в контакты"
 
 msgid "Saved cards"
 msgstr "Визитки"
-
-msgid "Home tiles"
-msgstr "Плитки на главной"
-
-msgid "Move up"
-msgstr "Выше"
-
-msgid "Move down"
-msgstr "Ниже"
 
 msgid "Markets"
 msgstr "Биржа"
@@ -6055,9 +6013,6 @@ msgstr "Включить доску"
 
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "Доска и биржа, если они включены, тоже будут работать напрямую и увидят ваш IP. Каждую можно выключить в центре связи."
-
-msgid "always on"
-msgstr "всегда"
 
 msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
 msgstr "Без Tor платежи на адрес не приходят. Можно запросить GRIN у контакта."
@@ -7309,3 +7264,12 @@ msgstr "Меньше кнопок здесь"
 
 msgid "All settings"
 msgstr "Все настройки"
+
+msgid "The way to Tor"
+msgstr "Путь к Tor"
+
+msgid "Blocks"
+msgstr "Блоки"
+
+msgid "directly"
+msgstr "напрямую"

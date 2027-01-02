@@ -1,3 +1,4 @@
+import { TorMark, TorCard, TorPlace } from "tor-mark.slint";
 import { Divider, Card, Btn, Chip, Muted, Ground, Icon, Icons, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People } from "book-list.slint";
 import { PeoplePage } from "people.slint";
@@ -8,7 +9,7 @@ import { CenterFrame } from "center-frame.slint";
 import { Center, CenterPage } from "center-state.slint";
 import { CenterOverview, CenterGrin, CenterChain, CenterRoutes, CenterDelivery, CenterForks, CenterQuality, CenterReport, CenterJournalLinks, CenterGeography } from "center-pages.slint";
 import { RouteProfiles } from "route-profiles.slint";
-import { BearMap, BearLog, ModuleHealth } from "bear-center.slint";
+import { BearMap, BearLog } from "bear-center.slint";
 import { TorMenu, BearBridges, BearRelays } from "bear-transport.slint";
 // The main window of the desktop layout (Dashboard). Moved out of app.slint unchanged (0.5.3).
 
@@ -28,21 +29,15 @@ import { Decisions, DecisionList } from "decisions.slint";
 import { Marketplace } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
-import { FoldHeading } from "app-login.slint";
-import { HeldToggle, HeldParts, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore, PhoneRow } from "app-status.slint";
+import { HeldToggle, HeldParts, ReplyExpired, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore, PhoneRow } from "app-status.slint";
 import { ConversationState, RequisitesCard, LinkCard, FirstSteps, CopyReminder } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
-import { ActivityBlock, ModuleTile } from "activity.slint";
-import { ChatRequests } from "request-state.slint";
 import { Meet } from "meet.slint";
 import { HiveCell, HiveGhost, HiveBackdrop, HiveSigns } from "hive.slint";
 import { PayoutsOn } from "miner.slint";
 import { RateCard } from "rate.slint";
 import { SyncScene } from "sync-scene.slint";
-import { WordsFirst } from "words-first.slint";
-import { WalletGuideData } from "wallet-guide.slint";
-import { NoticeFeed } from "notice-popups.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -96,68 +91,6 @@ component SideHandle inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component HomeTiles inherits VerticalLayout {
-    in property <[Waiting]> waiting;
-    in property <bool> after-people;
-    out property <int> people-slot: Settings.home-tiles[0] == 2 || Settings.home-tiles[0] == -2 ? 0
-        : Settings.home-tiles[1] == 2 || Settings.home-tiles[1] == -2 ? 1
-        : Settings.home-tiles[2] == 2 || Settings.home-tiles[2] == -2 ? 2
-        : Settings.home-tiles[3] == 2 || Settings.home-tiles[3] == -2 ? 3
-        : Settings.home-tiles[4] == 2 || Settings.home-tiles[4] == -2 ? 4 : 5;
-    in property <bool> compact;
-    callback review();
-    callback open(int);
-    // the owner took the people off the main screen: an open conversation goes too
-    callback people-hidden();
-    property <bool> people-on: Settings.home-tiles[root.people-slot] == 2;
-    changed people-on => { if !root.people-on { root.people-hidden(); } }
-    spacing: 0px;
-    vertical-stretch: 0;
-    for entry[i] in Settings.home-tiles: VerticalLayout {
-        private property <int> tile: root.compact || (i > root.people-slot) == root.after-people ? entry : 0;
-        spacing: 0px;
-        if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
-            padding-top: 10px;
-            if tile == 3 && Marketplace.board-enabled: ModuleTile {
-                sign: FlowSigns.board;
-                label: @tr("Board");
-                available: Marketplace.board-available;
-                active: Marketplace.board-enabled;
-                ready: Marketplace.board-phase == "ready";
-                starting: Marketplace.board-phase == "starting";
-                permission: Marketplace.board-phase == "consent";
-                trouble: ModuleHealth.board-trouble;
-                loaded: ModuleHealth.board-read;
-                detail: ModuleHealth.board;
-                route: Marketplace.board-route;
-                clicked => { if self.permission { Marketplace.network-center(5); } else { Marketplace.open-service(1); } }
-            }
-            if tile == 4 && Marketplace.exchange-enabled: ModuleTile {
-                sign: FlowSigns.exchange;
-                label: @tr("Exchange service");
-                available: Marketplace.exchange-available;
-                active: Marketplace.exchange-enabled;
-                ready: Marketplace.exchange-ready;
-                starting: Marketplace.exchange-phase == "starting";
-                permission: Marketplace.exchange-reason == "exchange_direct_consent";
-                trouble: ModuleHealth.exchange-trouble;
-                loaded: ModuleHealth.exchange-read;
-                detail: ModuleHealth.exchange;
-                route: Marketplace.exchange-route;
-                clicked => { if self.permission { Marketplace.network-center(2); } else { Marketplace.open-service(2); } }
-            }
-        }
-        if tile >= 7 && Settings.tile-on(tile): VerticalLayout {
-            padding-top: 10px;
-            mode-tile := Btn {
-                kind: outline; size: S; min-height: 46px;
-                text: tile == 7 ? @tr("Point of sale") : @tr("Miner payouts");
-                leading-icon: tile == 7 ? RowSigns.till : RowSigns.miner;
-                clicked => { root.open(tile == 7 ? 29 : 30); }
-            }
-        }
-    }
-}
 
 component ProfileNotices inherits VerticalLayout {
     in property <bool> narrow;
@@ -196,77 +129,8 @@ component ProfileNotices inherits VerticalLayout {
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError {}
 }
 
-// Use the same masking rule as the balance, including the totals.
-// One line of the state sheet. tone: 0 the owner's choice or not in
-// use, 1 working, 2 needs attention, 3 coming up.
-component StateLine inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> value;
-    in property <int> tone;
-    spacing: 8px;
-    accessible-role: text;
-    accessible-label: root.label + ": " + root.value;
-    Text {
-        width: 16px;
-        text: root.tone == 1 ? "✓" : root.tone == 2 ? "!" : root.tone == 3 ? "●" : "○";
-        color: root.tone == 1 ? Theme.state-ok : root.tone == 2 || root.tone == 3 ? Theme.warn : Theme.muted;
-        font-size: 14px; vertical-alignment: center;
-    }
-    Text { text: root.label; color: Theme.text; font-size: 14px; vertical-alignment: center; }
-    Text {
-        text: root.value; color: root.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px;
-        horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; wrap: word-wrap;
-    }
-}
 
-// What the wallet rests on, in four lines: the sheet of the phone and the
-// simple network center say the same.
-component FourStates inherits VerticalLayout {
-    in property <bool> settled;
-    in property <string> chip;
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
-    in property <bool> addr-good;
-    in property <bool> link-good;
-    in property <bool> some-direct;
-    in property <bool> all-tor;
-    spacing: 10px;
-    StateLine {
-        label: @tr("Grin network");
-        value: root.settled ? @tr("checked") : root.chip;
-        tone: root.settled ? 1 : 3;
-    }
-    StateLine {
-        label: @tr("Your address");
-        value: !root.tor-on ? @tr("off") : WordsFirst.due ? @tr("First write down your words") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
-        tone: !root.tor-on || WordsFirst.due ? 0 : root.addr-good ? 1 : 3;
-    }
-    StateLine {
-        label: @tr("Messages");
-        value: !root.nostr-on ? @tr("off") : root.link-good ? @tr("working")
-            : Lamps.nostr-tone == 2 ? @tr("not working") : @tr("connecting");
-        tone: !root.nostr-on ? 0 : root.link-good ? 1 : Lamps.nostr-tone == 2 ? 2 : 3;
-    }
-    StateLine {
-        label: @tr("Privacy");
-        value: !root.tor-on ? @tr("without Tor")
-            : Lamps.tor-tone == 2 ? @tr("Tor is not working")
-            : Lamps.tor-tone == 3 || ConnectionCheck.pending ? @tr("Tor is connecting")
-            : root.some-direct ? @tr("some connections are direct")
-            : root.all-tor ? @tr("everything through Tor") : @tr("through Tor");
-        tone: !root.tor-on ? 0 : Lamps.tor-tone == 2 ? 2 : Lamps.tor-tone == 3 || ConnectionCheck.pending ? 3
-            : root.some-direct ? 0 : 1;
-    }
-}
 
-component BalanceTools inherits VerticalLayout {
-    callback open(int);
-    spacing: 6px;
-    if Money.known: Muted { text: @tr("in all") + " · " + Money.display(Money.total); }
-    if Money.known && Money.has-kept: Muted { text: @tr("not to be spent") + " · " + Money.display(Money.kept); }
-    coins := Btn { size: S; wrap-label: true; text: @tr("Manage coins"); clicked => { root.open(13); } }
-    scan := Btn { size: S; wrap-label: true; text: @tr("Find coins"); clicked => { root.open(22); } }
-}
 
 export component Dashboard inherits Rectangle {
     private property <bool> profile-notice: root.retired-point-path != "" || Settings.save-failed
@@ -285,10 +149,6 @@ export component Dashboard inherits Rectangle {
         || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
         // a contact on GlauxMail can see the address unless I2P alone is used
         || (Glaux.enabled && Glaux.route != "i2p");
-    private property <bool> all-tor: !root.some-direct && !Glaux.enabled
-        && (!root.nostr-on || Lamps.nostr-route == "tor")
-        && (!Marketplace.board-enabled || Marketplace.board-route == "tor")
-        && (!Marketplace.exchange-enabled || Marketplace.exchange-route == "tor");
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
         (Lamps.nostr-route == "direct" && !ConnectionCheck.nostr-direct)
         || (Lamps.nostr-route == "tor" && ConnectionCheck.nostr-direct)
@@ -340,7 +200,6 @@ export component Dashboard inherits Rectangle {
     in property <[string]> address-groups;
     in property <string> phrase;
     in property <string> phrase-label;
-    in property <[Waiting]> waiting;
     in property <string> wait-note;
     in property <string> signed-notice;
     private property <bool> has-notices: root.wait-note != "" || root.signed-notice != "";
@@ -360,10 +219,8 @@ export component Dashboard inherits Rectangle {
     in property <string> tx-line;
     in property <string> addr-line;
     in property <bool> addr-good;
-    in property <string> auto-receive;
     in property <bool> identity-made;
     in property <bool> auto-on;
-    in property <bool> auto-known;
     in property <string> address-full;
     in property <string> app-version;
     in property <int> tor-tone;
@@ -380,10 +237,8 @@ export component Dashboard inherits Rectangle {
     callback open(int);
     callback chat(int);
     callback make-identity();
-    callback set-auto(bool);
     callback op-show(int);
     callback op-tor-retry(int);
-    callback tor-options();
     callback all-ops();
     // the conversation on the main screen (O63)
     in property <ConversationState> thread-state;
@@ -425,7 +280,6 @@ export component Dashboard inherits Rectangle {
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
     private property <bool> in-main: root.phone-tab == 0;
-    private property <bool> in-more: root.phone-tab == 3;
     // «My details» opened on the phone's wallet tab
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
@@ -546,7 +400,7 @@ export component Dashboard inherits Rectangle {
                                 min-width: 72px;
                                 private property <bool> timed: root.one-good && !Gauge.timing && Gauge.clock != "";
                                 // the time of the check is never cut off
-                                preferred-width: max(root.width < 980px ? clamp(status-line.preferred-width, 94px, 180px) : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px,
+                                preferred-width: max(clamp(status-line.preferred-width, root.width < 980px ? 94px : 110px, root.width < 980px ? 180px : 300px),
                                     self.timed ? status-line.preferred-width : 0px);
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
@@ -595,6 +449,7 @@ export component Dashboard inherits Rectangle {
                                 }
                                 flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); flow-status.look(); } }
                             }
+                            VerticalLayout { alignment: center; TorMark { } }
                         }
                     }
                 }
@@ -780,6 +635,7 @@ export component Dashboard inherits Rectangle {
                             }
                         }
                     }
+                    if Glaux.reply-window-expired: ReplyExpired {}
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                     // Keep actions for the owner separate from payments waiting on a peer.
                     if root.contact-payments.length > 0: VerticalLayout {
@@ -907,38 +763,10 @@ export component Dashboard inherits Rectangle {
                                 phrase: root.phrase;
                                 phrase-label: root.phrase-label;
                                 identity-made: root.identity-made;
-                                auto-receive: root.auto-receive;
-                                auto-on: root.auto-on;
-                                auto-known: root.auto-known;
                                 make-identity => { root.make-identity(); }
                                 show-contact-card => { Meet.show(); }
-                                network-settings => { root.tor-options(); }
-                                set-auto(v) => { root.set-auto(v); }
-                                with-sync-link: true;
-                                open-sync => { root.open(15); }
                             }
-                            PaymentDelivery {
-                                tor-on: root.tor-on;
-                                nostr-on: root.nostr-on;
-                                link-good: root.link-good;
-                                addr-good: root.addr-good;
-                            }
-                            BalanceTools { open(n) => { root.open(n); } }
                         }
-                        before-people := HomeTiles {
-                            people-hidden => { root.close-chat(); }
-                            waiting: root.waiting;
-                            compact: false;
-                            review => { root.incoming-all(); }
-                            open(n) => { root.open(n); }
-                        }
-                        HomeTiles {
-                            waiting: root.waiting;
-                            compact: false; after-people: true;
-                            review => { root.incoming-all(); }
-                            open(n) => { root.open(n); }
-                        }
-                        flow-activity := ActivityBlock {}
                         Rectangle { vertical-stretch: 1; }
                     }
                 }
@@ -1028,11 +856,12 @@ export component Dashboard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             PhoneStatus {
-                limit: max(90px, root.width - 84px);
+                limit: max(90px, root.width - 150px);
                 text: root.one-word;
                 good: root.one-good;
                 clicked => { root.link-open = true; }
             }
+            TorMark { touch-size: true; }
             Rectangle { horizontal-stretch: 1; }
         }
         if root.profile-notice: ProfileNotices {
@@ -1053,6 +882,7 @@ export component Dashboard inherits Rectangle {
             content-height: column.preferred-height;
             column := VerticalLayout {
                 width: root.width - 24px;
+                if root.in-main && Glaux.reply-window-expired: ReplyExpired {}
                 if root.in-main && root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
                 if ConnectionCheck.tor-word != 0 && !ConnectionCheck.has-card && root.in-main: TorQuestion {}
@@ -1080,7 +910,6 @@ export component Dashboard inherits Rectangle {
                             make-identity => { root.make-identity(); }
                             show-contact-card => { Meet.show(); }
                         }
-                        if root.phone-details: BalanceTools { open(n) => { root.open(n); } }
                         // the same honeycomb as on the computer, one row of it
                         pay-row := Rectangle {
                             // A new wallet has nothing to send: receiving comes first
@@ -1115,9 +944,6 @@ export component Dashboard inherits Rectangle {
                 }
                 // right under the money, as the first line of what goes on
                 if root.in-main: DecisionList { part: 0; }
-                if root.phone-tab == 0 && (root.phone-details || Glaux.reply-window-expired): PaymentDelivery {
-                    tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
-                }
                 if ConnectionCheck.offer != "" && root.in-main: Card {
                     VerticalLayout {
                         padding: 12px;
@@ -1140,12 +966,6 @@ export component Dashboard inherits Rectangle {
                 }
                 if root.in-main: VerticalLayout {
                     spacing: 6px;
-                    HomeTiles {
-                            waiting: root.waiting;
-                            compact: true;
-                            review => { root.incoming-all(); }
-                            open(n) => { root.open(n); }
-                        }
                     HorizontalLayout {
                         spacing: 4px;
                         compact-journal := Btn { size: S; kind: text; inset: 0px; text: @tr("Payments"); clicked => { root.all-ops(); } }
@@ -1229,10 +1049,10 @@ export component Dashboard inherits Rectangle {
                 private property <int> before: (self.board ? 1 : 0) + (self.exchange ? 1 : 0) + 1;
                 private property <length> across: min(104px, (self.width - 28px) / 4);
                 private property <length> step: self.across + 7px;
-                private property <length> first: (self.width - self.step * (self.before == 2 ? 3.5 : 4)) / 2;
+                private property <length> first: (self.width - self.step * (self.before == 1 ? 2.5 : self.before + 1)) / 2;
                 private property <length> drop: self.across * 0.866 + 7px;
-                // two cells stand over the gaps of the three below them
-                private property <length> top: self.first + (self.before < 2 ? self.step : 0px);
+                // the cells below stand in the gaps of those above
+                private property <length> top: self.first;
                 height: self.across * 1.1547 + self.drop + 14px;
                 if self.board: more-board := HiveCell { x: parent.top; y: 6px; across: parent.across; second: true; text: @tr("Board"); sign: FlowSigns.board; count: Marketplace.unseen; clicked => { root.more = false; Marketplace.open-service(1); } }
                 if self.exchange: more-exchange := HiveCell { x: parent.top + (parent.board ? parent.step : 0px); y: 6px; across: parent.across; second: true; text: @tr("Markets"); sign: FlowSigns.exchange; clicked => { root.more = false; Marketplace.open-service(2); } }
@@ -1240,8 +1060,11 @@ export component Dashboard inherits Rectangle {
                 more-center := HiveCell { x: parent.top + parent.before * parent.step; y: 6px; across: parent.across; text: @tr("Connection"); says: @tr("Network center"); sign: Icons.relay; clicked => { root.more = false; root.link-open = true; } }
                 more-problems := HiveCell { x: parent.first + parent.step * 0.5; y: 6px + parent.drop; across: parent.across; text: @tr("Problems"); sign: Icons.caution; count: root.active-problems; clicked => { root.more = false; root.open(19); } }
                 more-privacy := HiveCell { x: parent.first + parent.step * 1.5; y: 6px + parent.drop; across: parent.across; text: @tr("Hide"); says: @tr("Hide personal data"); sign: Icons.eye-off; clicked => { root.more = false; root.privacy(); } }
-                more-help := HiveCell { x: parent.first + parent.step * 2.5; y: 6px + parent.drop; across: parent.across; text: @tr("Help"); sign: Icons.help-sign; clicked => { root.more = false; WalletGuideData.open = true; } }
             }
+            if Settings.till-enabled: PhoneRow { sign: RowSigns.till; title: @tr("Point of sale"); clicked => { root.more = false; root.open(29); } }
+            if Settings.miner-enabled: PhoneRow { sign: RowSigns.miner; title: @tr("Miner payouts"); clicked => { root.more = false; root.open(30); } }
+            more-coins := PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.more = false; root.open(13); } }
+            more-find := PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: !CopyItself.available; clicked => { root.more = false; root.open(22); } }
             if CopyItself.available: PhoneRow { sign: Icons.key; title: @tr("Save a copy of the wallet"); last: true; clicked => { root.more = false; root.open(28); } }
         }
     }
@@ -1268,6 +1091,17 @@ export component Dashboard inherits Rectangle {
         interval: 4s;
         running: root.link-open && !root.peer-busy && (Center.page == CenterPage.overview || Center.page == CenterPage.grin || Center.page == CenterPage.chain || Center.page == CenterPage.forks || Center.page == CenterPage.geography);
         triggered => { root.peer-refresh(false, false); }
+    }
+    if Lamps.tor-open: TouchArea { clicked => { Lamps.tor-open = false; } }
+    if Lamps.tor-open: tor-card := TorCard {
+        address-good: root.addr-good;
+        drop-shadow-blur: 28px;
+        drop-shadow-color: Theme.cast-panel;
+        width: min(340px, root.width - 24px);
+        height: self.preferred-height;
+        x: clamp(TorPlace.x - root.absolute-position.x, 12px, root.width - self.width - 12px);
+        y: TorPlace.y - root.absolute-position.y;
+        to-center => { root.link-open = true; }
     }
     if root.link-open: connection-window := CenterFrame {
         network: root.network;

@@ -15,6 +15,6 @@ slint = { version = "=1.19.1", default-features = false, features = ["std", "com
 fly-ui-base = { path = "../base" }
 fly-ui-part-addressline = { path = "../part-addressline" }
 fly-ui-part-boardfeed = { path = "../part-boardfeed" }
-fly-ui-part-linkcard = { path = "../part-linkcard" }
 fly-ui-part-pathline = { path = "../part-pathline" }
+fly-ui-part-publishrefused = { path = "../part-publishrefused" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }

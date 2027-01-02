@@ -54,7 +54,6 @@ export global Center {
     in property <string> left;
     in property <bool> address-off;
     in property <bool> words-first;
-    in property <bool> publish-known;
     in property <int> publish;
     in property <int> contacts;
     in property <int> mail;
@@ -91,8 +90,6 @@ export global Center {
     in property <float> land-height: 150;
     // a payment that was in a block and is in none now
     in property <bool> returned;
-    // any payment, money that came too; and whether the list was read in this session
-    in-out property <bool> payments-lost;
     in-out property <bool> payments-read;
     in property <int> address;
     callback open-returned() -> bool;

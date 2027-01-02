@@ -121,7 +121,7 @@ pub(crate) const APP_SLINT: &str = concat!(
 );
 
 use fly_safe_display::{foreign_line, NAME_CHARS};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use ui::{App, Device, Problem, Settings, SyncRow, Theme, ThemeName};
@@ -347,45 +347,12 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
-/// 1 waiting, 2 people, 3 board, 4 exchange, 7 till, 8 miners; a minus hides it.
-/// 5 and 6 were the network center and the card: both have a button of their own.
-const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, 7, 8];
-
-fn tile_order(s: &str) -> Option<[i32; 6]> {
-    let mut seen = Vec::new();
-    for word in s.split(',').take(7) {
-        let value = word.parse::<i32>().ok()?;
-        let id = value.checked_abs()?;
-        if !(1..=8).contains(&id) || seen.iter().any(|v: &i32| v.abs() == id) {
-            return None;
-        }
-        // what waits for the owner is always shown; only its place is chosen
-        seen.push(if id == 1 { 1 } else { value });
-    }
-    if seen.len() != 6 { return None; }
-    // an order saved before 0.6.5 keeps its places
-    seen.retain(|v| !matches!(v.abs(), 5 | 6));
-    for id in [7, 8] {
-        if !seen.iter().any(|v| v.abs() == id) { seen.push(id); }
-    }
-    seen.try_into().ok()
-}
-
-#[test]
-fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
-    assert_eq!(tile_order("-8,3,2,-1,4,7"), Some([-8,3,2,1,4,7]));
-    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([3,2,1,4,7,8]));
-    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6", "1,2,3,5,7,8", "1,2,3,4,7,9"] {
-        assert!(tile_order(invalid).is_none());
-    }
-}
-
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "home-tiles", "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
+    "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
     "copy-checked", "copy-remind", "tor-looking", "rail", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download", "system-notices",
 ];
 
@@ -586,7 +553,6 @@ fn ui_preferences(app: &App) -> UiPreferences {
         ("lang", settings.get_language().to_string()),
         // Leave the legacy theme key untouched for older clients.
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
-        ("home-tiles", settings.get_home_tiles().iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
         // Retain the established preference value for older profiles.
         ("interface", "flow".into()),
@@ -966,7 +932,6 @@ fn a_settings_file_that_is_not_text_is_refused_and_named() -> std::io::Result<()
 fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let network = NetworkSettings { path: path.clone(), relay_directory: None };
     let mut language = None;
-    let mut tiles = DEFAULT_TILES;
     let mut look_tint: Option<ui::Tint> = None;
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
@@ -1022,9 +987,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
-                word if word.starts_with("home-tiles=") => {
-                    tiles = tile_order(&word["home-tiles=".len()..]).unwrap_or(DEFAULT_TILES);
-                }
                 word if word.starts_with("first-start=") => {
                     read_first_start(app, &word["first-start=".len()..]);
                 }
@@ -1042,37 +1004,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Aurora));
     // The screenshot setting never applies to passwords or recovery words.
     let settings = app.global::<Settings>();
-    settings.set_home_tiles(model(tiles.to_vec()));
-    let weak = app.as_weak();
-    settings.on_adjust_tile(move |index, delta| {
-        let Some(app) = weak.upgrade() else { return };
-        let prefs = app.global::<Settings>();
-        let mut list: Vec<_> = prefs.get_home_tiles().iter().collect();
-        let Ok(from) = usize::try_from(index) else { return };
-        if from >= list.len() { return; }
-        if delta == 0 {
-            let Some(tile) = list.get_mut(from) else { return };
-            if tile.abs() == 1 { return; }
-            let Some(toggled) = tile.checked_neg() else { return };
-            *tile = toggled;
-        } else {
-            // a phone has its own buttons for these: they are passed over
-            let hidden = |tile: &i32| app.global::<ui::Device>().get_phone() && matches!(tile.checked_abs(), Some(2..=4));
-            let mut to = from;
-            for _ in 0..delta.unsigned_abs() {
-                loop {
-                    let Some(next) = (if delta > 0 { to.checked_add(1) } else { to.checked_sub(1) }) else { return };
-                    let Some(tile) = list.get(next) else { return };
-                    to = next;
-                    if !hidden(tile) { break; }
-                }
-            }
-            let entry = list.remove(from);
-            list.insert(to, entry);
-        }
-        prefs.set_home_tiles(model(list));
-        prefs.invoke_save();
-    });
     settings.set_screenshots_allowed(screenshots_choice(screenshots, cfg!(target_os = "android")));
     settings.set_screenshots_switch(cfg!(target_os = "android"));
     words::wire(app);

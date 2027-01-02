@@ -198,7 +198,6 @@ pub(crate) fn payments(app: &App, lines: &[OpLine], tip: Option<u64>) {
     });
     let center = app.global::<Center>();
     center.set_payments_read(true);
-    center.set_payments_lost(any);
     center.set_returned(returned);
 }
 
@@ -378,7 +377,6 @@ pub(crate) fn forget(app: &App) {
     let center = app.global::<Center>();
     center.invoke_reset();
     center.set_returned(false);
-    center.set_payments_lost(false);
     center.set_payments_read(false);
     observe(app, &Facts::default());
     nodes(app, &[]);

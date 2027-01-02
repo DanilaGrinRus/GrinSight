@@ -410,6 +410,10 @@ export global Lamps {
     in-out property <bool> chain-running;
     // what each state means and what to do about it
     in-out property <string> tor-hint;
+    // the way Tor is reached: without bridges, or which ones
+    in-out property <string> tor-way;
+    // the small window about Tor is open
+    in-out property <bool> tor-open;
     in-out property <string> nostr-hint;
     // Tor goes through Snowflake: slow, and Nostr can take minutes to connect
     // Snowflake or meek while Tor goes through it, otherwise empty
@@ -584,26 +588,6 @@ export global Help {
 }
 
 export global Settings {
-    in-out property <[int]> home-tiles: [1,2,3,4,7,8];
-    callback adjust-tile(int,int);
-    pure public function tile-name(id:int) -> string {
-        return Math.abs(id) == 1 ? @tr("Waiting for you") : Math.abs(id) == 2 ? @tr("People")
-            : Math.abs(id) == 3 ? @tr("Board") : Math.abs(id) == 4 ? @tr("Exchange service")
-            : Math.abs(id) == 7 ? @tr("Point of sale") : @tr("For miners");
-    }
-    // The till and the miner section are off until the owner turns them on.
-    pure public function tile-on(id:int) -> bool {
-        return id > 0 && (id != 7 || root.till-enabled) && (id != 8 || root.miner-enabled);
-    }
-    public function toggle-tile(i:int, id:int) {
-        let hidden-by-mode = id > 0 && !root.tile-on(id);
-        if !root.tile-on(id) {
-            if Math.abs(id) == 7 { root.till-enabled = true; }
-            if Math.abs(id) == 8 { root.miner-enabled = true; }
-        }
-        if hidden-by-mode { root.save(); } else { root.adjust-tile(i, 0); }
-    }
-
     in-out property <string> language: "en";
     in-out property <string> font-license;
     out property <string> primary-font: "Onest GrinSight";

@@ -506,7 +506,7 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         app.global::<crate::ui::Device>().set_phone(width < 760);
         app.set_phone_tab(if width < 760 { 3 } else { 0 });
         slint::platform::update_timers_and_animations();
-        let control = if width < 760 { by_id(&app, "PhoneMore::help-row")? } else { { by_id(&app, "FlowRail::rail-more")?.invoke_accessible_default_action(); slint::platform::update_timers_and_animations(); by_id(&app, "Dashboard::more-help")? } };
+        let control = by_id(&app, if width < 760 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-compact" })?;
         let x = control.absolute_position().x;
         assert!(x >= 0. && x + control.size().width <= f32::from(width));
         if width >= 760 {
@@ -535,8 +535,8 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
 }
 
 #[test]
-fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::the_till_and_the_miners_have_tiles_that_turn_them_on");
+fn the_till_and_the_miners_are_in_more_once_turned_on() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::the_till_and_the_miners_are_in_more_once_turned_on");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
@@ -550,61 +550,40 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
     settings.set_rail_open(true);
     for (width, phone) in [(1280, false), (360, true)] {
         app.global::<crate::ui::Device>().set_phone(phone);
-        window.set_size(PhysicalSize::new(width, 900));
+        // tall enough for the last of the payment settings: what is clipped is not found
+        window.set_size(PhysicalSize::new(width, 1600));
         settings.set_till_enabled(false);
         settings.set_miner_enabled(false);
         app.set_sheet(0);
         slint::platform::update_timers_and_animations();
-        let tiles = || ElementHandle::find_by_element_id(&app, "HomeTiles::mode-tile").collect::<Vec<_>>();
-        assert!(tiles().is_empty(), "off: nothing of them on the main screen");
-        for (name, sheet) in [("Point of sale", 29), ("For miners", 30)] {
+        let more = || -> TestResult<()> {
+            app.global::<crate::ui::Device>().set_phone(phone);
+            if phone { app.set_phone_tab(3); } else { by_id(&app, "FlowRail::rail-more")?.invoke_accessible_default_action(); }
+            slint::platform::update_timers_and_animations();
+            Ok(())
+        };
+        more()?;
+        assert!(button(&app, "Point of sale").is_err() && button(&app, "Miner payouts").is_err(), "off: nothing of them in More");
+        if !phone { button(&app, "Close")?.invoke_accessible_default_action(); }
+        for (name, place, sheet) in [("Turn on point of sale mode", "Point of sale", 29), ("Show the page of miner payouts", "Miner payouts", 30)] {
             app.set_sheet(16);
             all_settings(&app)?;
+            ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").nth(3).checked()?.invoke_accessible_default_action();
             slint::platform::update_timers_and_animations();
-            let row = || ElementHandle::find_by_element_id(&app, "SettingsSheet::home-tile")
-                .find(|e| e.accessible_label().is_some_and(|l| l == name)).checked();
+            let row = || ElementHandle::find_by_accessible_label(&app, name).find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox)).checked();
             assert_eq!(row()?.accessible_checked(), Some(false));
             row()?.invoke_accessible_default_action();
             slint::platform::update_timers_and_animations();
             assert_eq!(row()?.accessible_checked(), Some(true));
-            assert_eq!(if sheet == 29 { settings.get_till_enabled() } else { settings.get_miner_enabled() }, true);
             app.set_sheet(0);
             slint::platform::update_timers_and_animations();
-            // on a computer the tiles stand under the card of the owner
-            if !phone && tiles().is_empty() { assert!(turn_card(&app)); }
-            tiles().last().checked()?.invoke_accessible_default_action();
+            more()?;
+            button(&app, place)?.invoke_accessible_default_action();
             slint::platform::update_timers_and_animations();
             assert_eq!(app.get_sheet(), sheet);
         }
     }
     assert_eq!(saved.get(), 4);
-    app.hide()?;
-    Ok(())
-}
-
-#[test]
-fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::hiding_the_people_tile_closes_the_open_conversation");
-    let window = crate::keys_tests::window()?;
-    let app = App::new()?;
-    app.set_live(true);
-    app.set_page(1);
-    app.show()?;
-    window.set_size(PhysicalSize::new(1280, 900));
-    slint::platform::update_timers_and_animations();
-    let closed = std::rc::Rc::new(std::cell::Cell::new(0));
-    let count = closed.clone();
-    app.on_chat_closed(move || count.set(count.get() + 1));
-    let settings = app.global::<crate::ui::Settings>();
-    crate::keys_tests::draw(&window);
-    // another order of the tiles closes nothing, taking the people off does
-    for (tiles, expected) in [([2, 1, 3, 4, 7, 8], 0), ([-2, 1, 3, 4, 7, 8], 1), ([1, -2, 3, 4, 7, 8], 1), ([1, 2, 3, 4, 7, 8], 1)] {
-        settings.set_home_tiles(crate::model(tiles.to_vec()));
-        slint::platform::update_timers_and_animations();
-        crate::keys_tests::draw(&window);
-        slint::platform::update_timers_and_animations();
-        assert_eq!(closed.get(), expected, "{tiles:?}");
-    }
     app.hide()?;
     Ok(())
 }
@@ -707,25 +686,15 @@ fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::err
 }
 
 #[test]
-fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
-    own_process!("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation");
+fn output_rescan_is_in_more_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::output_rescan_is_in_more_and_requires_confirmation");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_live(true);
     app.set_page(1);
     app.show()?;
     app.global::<crate::ui::Settings>().set_rail_open(true);
-    for width in [360u16, 1280] {
-        window.set_size(PhysicalSize::new(u32::from(width), 800));
-        if width == 360 { by_id(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); }
-        for language in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
-            crate::set_language(&app, language);
-            app.global::<crate::ui::Settings>().set_rail_open(true);
-            let action = by_id(&app, "BalanceTools::scan")?;
-            let x = action.absolute_position().x;
-            assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");
-        }
-    }
+    window.set_size(PhysicalSize::new(1280, 800));
     crate::set_language(&app, "en");
     let started = Rc::new(Cell::new(0u32));
     let observed = started.clone();
@@ -737,15 +706,14 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
         }
     });
     app.global::<crate::ui::Settings>().set_rail_open(true);
-    let offered = || ElementHandle::find_by_accessible_label(&app, "Find coins").count();
-    let on_the_page = offered();
-    assert!(on_the_page > 0);
     app.set_sheet(16);
     all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    assert_eq!(offered(), on_the_page, "the main page alone has it");
+    assert!(button(&app, "Find coins").is_err(), "More alone has it");
     app.set_sheet(0);
-    by_id(&app, "BalanceTools::scan")?.invoke_accessible_default_action();
+    by_id(&app, "FlowRail::rail-more")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    by_id(&app, "Dashboard::more-find")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
     assert_eq!(started.get(), 0);
     app.set_live(false);

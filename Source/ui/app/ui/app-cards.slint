@@ -3,16 +3,13 @@ import { FormError, Divider, Card, Btn, Heading, Muted, Ask, Icons, IconBtn, Btn
 // Moved out of app.slint unchanged (0.5.3).
 import { ContactRoutes } from "contact-routes.slint";
 
-import { ChatRequests } from "request-state.slint";
 import { Theme, Device, Settings, Glaux, Files, CopyItself, Lamps, Pasted } from "theme.slint";
 import { ChatLine } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
-import { FlowSigns } from "flow.slint";
 import { Marketplace, BackupStatus } from "marketplace.slint";
 import { Contact, SyncRow } from "app-types.slint";
 import { Toggle } from "app-login.slint";
-import { Trust } from "meet.slint";
 import { WordsFirst } from "words-first.slint";
 
 export component RequisitesCard inherits Card {
@@ -25,17 +22,8 @@ export component RequisitesCard inherits Card {
     in property <string> phrase;
     in property <string> phrase-label;
     in property <bool> identity-made;
-    in property <bool> auto-known;
-    in property <bool> auto-on;
-    in property <string> auto-receive;
     callback make-identity();
     callback show-contact-card();
-    callback set-auto(bool);
-    // The network settings (Tor bridges and Nostr relays), by the check
-    callback network-settings();
-    // Sync details under Auto-receive, where the card has room for it
-    in property <bool> with-sync-link;
-    callback open-sync();
     property <bool> copied: false;
     property <bool> key-qr: false;
     callback dismiss();
@@ -53,12 +41,7 @@ export component RequisitesCard inherits Card {
                     title: @tr("My contact card");
                     text: @tr("Wallet address (grin1): share it to get paid. Copy it or show its QR code.")
                         + "\n\n" + @tr("Message key (npub1): copy it and share it so a contact can save you.")
-                        + "\n\n" + @tr("Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step.")
-                        + "\n\n" + @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.")
-                        + "\n\n" + @tr("Contact payments use the selected Nostr route.")
-                        + "\n\n" + @tr("By hand: every payment is a text you pass on yourself.")
-                        + "\n\n" + @tr("GlauxMail: exchange invitations to connect over I2P or directly.")
-                        + "\n\n" + @tr("Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval.");
+                        + "\n\n" + @tr("Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step.");
                 }
             }
         }
@@ -174,91 +157,12 @@ export component RequisitesCard inherits Card {
             leading-icon: Icons.contact-card;
             clicked => { root.show-contact-card(); }
         }
-        if !root.public-only: Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
-        if !root.public-only: Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        if !root.public-only: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
-        if !root.public-only: HorizontalLayout {
-            spacing: 6px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                requisites-check := Btn {
-                    size: S;
-                    wrap-label: true;
-                    text: @tr("Check");
-                    accessible-label: @tr("Check the connection");
-                    enabled: ConnectionCheck.available;
-                    clicked => { ConnectionCheck.begin(); }
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                requisites-network := Btn {
-                    size: S;
-                    wrap-label: true;
-                    text: @tr("Settings");
-                    accessible-label: @tr("Network: Tor and Nostr");
-                    clicked => { root.network-settings(); }
-                }
-            }
-        }
-        if !root.public-only: HorizontalLayout {
-            spacing: 10px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                Text { text: @tr("Auto-receive"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                if root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
-            }
-            VerticalLayout {
-                alignment: center;
-                width: 44px;
-                if root.auto-known: Toggle { on: root.auto-on; label: @tr("Auto-receive"); toggled(v) => { root.set-auto(v); } }
-            }
-        }
-        // Sync details on a line of their own under Auto-receive: in its
-        // column they widened it, and the lamps went past the card's edge
-        if !root.public-only && root.with-sync-link: HorizontalLayout {
-            alignment: start;
-            Btn { kind: text; size: S; inset: 0px; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open-sync(); } }
-        }
     }
     // the key, invisible, only to put it on the clipboard
     key-box := TextInput { text: root.phrase; read-only: true; width: 0px; height: 0px; visible: false; }
 }
 
-// A contact's first letter in a circle.
-export component Avatar inherits Rectangle {
-    in property <string> letter;
-    in property <length> side: 38px;
-    width: root.side;
-    height: root.side;
-    border-radius: root.side / 2;
-    background: Theme.line;
-    Text { text: root.letter; color: Theme.text; font-size: root.side * 0.4; font-weight: 600; }
-}
 
-// O75: what is said of a contact under its name in a conversation.
-export component ContactState inherits Text {
-    in property <int> index: -1;
-    private property <bool> partial: root.index >= 0 && root.index < ContactRoutes.rows.length && ContactRoutes.rows[root.index].partial;
-    in property <Contact> c;
-    in property <string> note;
-    in property <bool> show-tick;
-    private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
-    // met by a one-time code: said by its name, never as a comparison
-    private property <int> level: root.index >= 0 && root.index < ContactRoutes.rows.length ? ContactRoutes.rows[root.index].level : 0;
-    private property <bool> met: !root.c.checked && (root.level == 2 || root.level == 3);
-    text: root.note != "" ? root.note
-        : root.inconsistent ? Theme.caution + @tr("check code does not match — check the address")
-        : root.c.checked && !root.partial ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
-        : root.met ? Trust.name(root.level) : @tr("Contact not verified");
-    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked || root.met ? Theme.state-ok : Theme.muted;
-    font-size: 13px;
-    overflow: elide;
-    accessible-role: text;
-    accessible-label: self.text;
-}
 
 
 // The conversation spans the deck below the independent stacks.

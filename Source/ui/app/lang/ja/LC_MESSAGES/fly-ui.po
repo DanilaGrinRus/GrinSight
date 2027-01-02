@@ -280,9 +280,6 @@ msgstr "連絡先別"
 msgid "By hand"
 msgstr "手動"
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "手動：支払いごとに、テキストを自分で相手に渡します。"
-
 #. runtime
 msgid "C"
 msgstr "C"
@@ -1976,9 +1973,6 @@ msgstr "あなたのアドレス用の Tor: 状態不明。ウォレットから
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor から結果がありません。このアドレスのウォレットが支払いを受け取ったか分かりません。"
 
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Tor が選ばれていますが、現在配送できません。支払いは手動で渡してください。"
-
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
 msgstr "Tor に接続済み · メッセージと取引は Tor 経由です"
@@ -1994,15 +1988,9 @@ msgstr "Tor に接続中です。約 1 分後に再試行するか、テキス�
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor はすぐにオフになり、ウォレットは開いたままです。Tor をオンに戻すまで、支払いは直接送信されます。"
 
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor はオフです。すべての支払いテキストはご自身で渡してください。"
-
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor はオフです。取引はネットワークに直接送信され、ノードにアドレスが見えます。"
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor: 連絡先または grin1 アドレス宛ての支払いを自動で届けます。"
 
 msgid "Total to be spent"
 msgstr "支出総額"
@@ -2769,9 +2757,6 @@ msgstr "Nostr リレー設定"
 msgid "Direct chat"
 msgstr "直接チャット"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "連絡先への支払いは Slatepack を手動で渡します。grin1 アドレスへの支払いには引き続き Tor を使います。"
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "チャットサービスの準備ができました。直接接続するとリレーに IP が伝わります。"
@@ -2834,9 +2819,6 @@ msgstr "保留中の Slatepack メッセージも配信します。Grin ネッ�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "プロキシがリレー名を解決し、あなたの IP アドレスを認識します。"
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "連絡先との支払いには選んだ Nostr 経路を使います。"
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "配信できない間は、Nostr の経路を選ぶか Slatepack を手渡ししてください。"
 
@@ -2852,9 +2834,6 @@ msgstr "直接接続"
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "grin1 アドレスへの配信には Tor が必要です。配信方法を選び直してください。"
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "送信画面で GlauxMail の連絡先を選んでください。"
 
 msgid "Listening"
 msgstr "待ち受け中"
@@ -2981,9 +2960,6 @@ msgstr "保存済みの支払い応答の配信期限が切れました。「す
 #. runtime
 msgid "Use at least twelve characters for the new password."
 msgstr "新しいパスワードは12文字以上にしてください。"
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "自動受取：オンにすると、確認済みの Nostr 連絡先からの支払いを自動で受け取れます。他の支払いは承認が必要です。"
 
 msgid "Collapse {}"
 msgstr "{}を折りたたむ"
@@ -4829,9 +4805,6 @@ msgstr "成熟待ち"
 
 msgid "not to be spent"
 msgstr "使わない"
-
-msgid "in all"
-msgstr "合計"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "資金の検索はまだ続いています。金額は増える可能性があります。"
@@ -7824,9 +7797,6 @@ msgstr "連絡先を保存できません。名前とアドレスを確認して
 msgid "Cannot read the Tor bridges."
 msgstr "Tor ブリッジを読み込めません。"
 
-msgid "Check My listings"
-msgstr "自分の掲載を確認"
-
 #. runtime
 msgid "Choose a connection first."
 msgstr "先に接続方法を選択してください。"
@@ -8649,9 +8619,6 @@ msgstr "直接接続で再送"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "期限切れの招待は新しい招待に置き換えられます。"
-
-msgid "Unread in groups: {}"
-msgstr "グループの未読：{}"
 
 #. runtime
 msgid "Contact publication unconfirmed"
@@ -9730,15 +9697,6 @@ msgstr "保存済み名刺"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "本人情報が移行されました。再確認してください。"
-
-msgid "Home tiles"
-msgstr "ホームのタイル"
-
-msgid "Move up"
-msgstr "上へ"
-
-msgid "Move down"
-msgstr "下へ"
 
 msgid "Markets"
 msgstr "取引所"
@@ -11655,9 +11613,6 @@ msgstr "掲示板をオンにする"
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "掲示板と取引所がオンの場合は、どちらも直接接続になり、あなたの IP が見えます。それぞれネットワークセンターでオフにできます。"
 
-msgid "always on"
-msgstr "常に表示"
-
 #. runtime
 msgid "simple or detailed"
 msgstr "シンプルまたは詳細"
@@ -13426,3 +13381,6 @@ msgstr "ボタンを増やす"
 
 msgid "Fewer buttons here"
 msgstr "ボタンを減らす"
+
+msgid "The way to Tor"
+msgstr "Tor への経路"

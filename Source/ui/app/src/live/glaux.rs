@@ -746,12 +746,14 @@ mod tests {
             app.show()?;
             // on a phone the details stand under the cells: the page is scrolled to them
             window.set_size(slint::PhysicalSize::new(width, if phone { 1100 } else { 800 }));
-            if phone { ElementHandle::find_by_element_id(&app, "PhoneBalance::my-details").next().checked()?.invoke_accessible_default_action(); }
-            else { assert!(crate::package01_tests::turn_card(&app)); }
+            // the line of the network center, under Routes
+            app.global::<Glaux>().set_available(true);
+            app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
             slint::platform::update_timers_and_animations();
-            let action = ElementHandle::find_by_accessible_label(&app, "GlauxMail")
-                .find(|e| e.accessible_role() == Some(AccessibleRole::Button)).checked()?;
-            action.invoke_accessible_default_action();
+            ElementHandle::find_by_accessible_label(&app, "Routes").find(|e| e.accessible_role() == Some(AccessibleRole::Tab)).checked()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().match_type_name("CenterRow").find_all().into_iter()
+                .find(|e| e.accessible_label().is_some_and(|said| said.starts_with("GlauxMail"))).checked()?.invoke_accessible_default_action();
             assert_eq!(app.get_sheet(), 18);
             assert!(!app.global::<Glaux>().get_enabled());
             assert!(app.global::<Settings>().get_by_hand());

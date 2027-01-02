@@ -280,9 +280,6 @@ msgstr "연락처별"
 msgid "By hand"
 msgstr "수동"
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "수동: 결제마다 텍스트를 직접 상대에게 전달합니다."
-
 #. runtime
 msgid "C"
 msgstr "C"
@@ -1976,9 +1973,6 @@ msgstr "내 주소용 Tor: 지갑이 응답하지 않아 상태를 알 수 없�
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor가 결과를 반환하지 않았습니다. 이 주소의 지갑이 결제를 받았는지 알 수 없습니다."
 
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Tor를 선택했지만 지금은 전달할 수 없습니다. 결제는 수동으로 전달합니다."
-
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
 msgstr "Tor 연결됨 · 메시지와 거래는 Tor로 보냅니다"
@@ -1994,15 +1988,9 @@ msgstr "Tor에 연결 중입니다. 1분쯤 뒤에 다시 시도하거나 텍스
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor는 즉시 꺼지며 지갑은 열린 상태로 유지됩니다. Tor를 다시 켤 때까지 결제는 직접 전송합니다."
 
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor가 꺼져 있습니다. 모든 결제는 텍스트를 직접 전달합니다."
-
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor가 꺼져 있습니다. 거래는 네트워크로 직접 전송되고 노드가 주소를 볼 수 있습니다."
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor: 연락처나 grin1 주소로 보낸 결제는 자동으로 전달됩니다."
 
 msgid "Total to be spent"
 msgstr "지출할 총액"
@@ -2769,9 +2757,6 @@ msgstr "Nostr 릴레이 설정"
 msgid "Direct chat"
 msgstr "직접 채팅"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "연락처 결제는 Slatepack으로 직접 전달하세요. grin1 주소 결제는 계속 Tor를 사용합니다."
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "채팅 서비스가 준비되었습니다. 직접 연결하면 릴레이에 IP가 표시됩니다."
@@ -2834,9 +2819,6 @@ msgstr "대기 중인 Slatepack 메시지도 전달합니다. Grin 네트워크�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "프록시가 릴레이 이름을 확인하며 내 IP 주소를 볼 수 있습니다."
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "연락처 결제에는 선택한 Nostr 경로를 사용합니다."
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "전달할 수 없는 동안 Nostr 경로를 선택하거나 Slatepack을 수동으로 전달하세요."
 
@@ -2852,9 +2834,6 @@ msgstr "직접 연결"
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "grin1 주소로 전달하려면 Tor가 필요합니다. 전달 방식을 다시 선택하세요."
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "보내기에서 GlauxMail 연락처를 선택하세요."
 
 msgid "Listening"
 msgstr "수신 대기 중"
@@ -2981,9 +2960,6 @@ msgstr "저장된 결제 응답의 전달 기한이 지났습니다. 모든 결�
 #. runtime
 msgid "Use at least twelve characters for the new password."
 msgstr "새 비밀번호는 12자 이상이어야 합니다."
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "자동 수신: 켜면 확인된 Nostr 연락처의 결제를 자동으로 받을 수 있습니다. 그 밖의 결제는 승인이 필요합니다."
 
 msgid "Collapse {}"
 msgstr "{} 접기"
@@ -4829,9 +4805,6 @@ msgstr "성숙 중"
 
 msgid "not to be spent"
 msgstr "사용 안 함"
-
-msgid "in all"
-msgstr "합계"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "자금 검색이 아직 진행 중입니다. 금액이 늘어날 수 있습니다."
@@ -7824,9 +7797,6 @@ msgstr "연락처를 저장할 수 없습니다. 이름과 주소를 확인하�
 msgid "Cannot read the Tor bridges."
 msgstr "Tor 브리지를 읽을 수 없습니다."
 
-msgid "Check My listings"
-msgstr "내 게시물 확인"
-
 #. runtime
 msgid "Choose a connection first."
 msgstr "먼저 연결을 선택하세요."
@@ -8649,9 +8619,6 @@ msgstr "직접 연결로 다시 보내기"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "만료된 초대는 새 초대로 교체됩니다."
-
-msgid "Unread in groups: {}"
-msgstr "그룹 안 읽은 메시지: {}"
 
 #. runtime
 msgid "Contact publication unconfirmed"
@@ -9730,15 +9697,6 @@ msgstr "저장된 명함"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "신원이 이전되었습니다. 다시 확인하세요."
-
-msgid "Home tiles"
-msgstr "홈 타일"
-
-msgid "Move up"
-msgstr "위로"
-
-msgid "Move down"
-msgstr "아래로"
 
 msgid "Markets"
 msgstr "거래소"
@@ -11655,9 +11613,6 @@ msgstr "게시판 켜기"
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "게시판과 거래소가 켜져 있으면 함께 직접 연결되며 내 IP를 볼 수 있습니다. 네트워크 센터에서 각각 끌 수 있습니다."
 
-msgid "always on"
-msgstr "항상 표시"
-
 #. runtime
 msgid "simple or detailed"
 msgstr "간단히 또는 자세히"
@@ -13426,3 +13381,6 @@ msgstr "버튼 더 보기"
 
 msgid "Fewer buttons here"
 msgstr "버튼 줄이기"
+
+msgid "The way to Tor"
+msgstr "Tor 연결 경로"

@@ -362,7 +362,7 @@ fn settings_open_as_one_page() -> Result<(), Box<dyn std::error::Error>> {
         crate::set_language(&app, "en");
         // the pages behind the first one lead back to it
         app.set_sheet(16);
-        for (name, inside) in [("theme", "SettingsSheet::tile"), ("tiles", "SettingsSheet::home-tile"), ("updates", "ReleaseOption::release-check")] {
+        for (name, inside) in [("theme", "SettingsSheet::tile"), ("updates", "ReleaseOption::release-check")] {
             crate::keys_tests::draw(&window);
             row(name)?.invoke_accessible_default_action();
             crate::keys_tests::draw(&window);
@@ -1578,6 +1578,54 @@ fn there_is_always_a_way_to_the_board() -> Result<(), Box<dyn std::error::Error>
             for _ in 0..3 { crate::keys_tests::paint(&window); }
         }
     }
+    app.hide()?;
+    Ok(())
+}
+
+/// The mark of Tor is beside the state of the wallet, a press opens the small
+/// window under it and a press outside closes it. Without Tor it is calm.
+#[test]
+fn the_mark_of_tor_opens_what_is_known_of_it() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_mark_of_tor_opens_what_is_known_of_it");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let lamps = app.global::<crate::ui::Lamps>();
+    lamps.set_tor_way("Snowflake".into());
+    lamps.set_nostr_configured("tor".into());
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let says = |part: &str| ElementHandle::find_by_element_type_name(&app, "Fact").filter_map(|e| e.accessible_label()).any(|label| label.contains(part));
+    for (width, height, phone) in [(320u32, 640u32, true), (390, 844, true), (780, 600, false), (1280, 800, false)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(slint::PhysicalSize::new(width, height));
+        for lang in ["en", "de", "ru"] {
+            crate::set_language(&app, lang);
+            for tone in [1, 2, 3, 0] {
+                lamps.set_tor_tone(tone);
+                lamps.set_tor("x".into());
+                crate::keys_tests::draw(&window);
+                let mark = ElementHandle::find_by_accessible_label(&app, "Tor · x").find(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button)).ok_or("no mark")?;
+                assert!(mark.absolute_position().x >= 0. && mark.absolute_position().x + mark.size().width <= width as f32, "{lang} {width}: the mark");
+                mark.invoke_accessible_default_action();
+                crate::keys_tests::draw(&window);
+                let card = by_id("Dashboard::tor-card").ok_or("no window")?;
+                let (at, size) = (card.absolute_position(), card.size());
+                assert!(at.x >= 0. && at.x + size.width <= width as f32 && at.y >= mark.absolute_position().y + mark.size().height && at.y + size.height <= height as f32,
+                    "{lang} {width} {tone}: {at:?} {size:?}");
+                assert_eq!(says("Snowflake"), tone != 0, "{lang} {width} {tone}");
+                assert_eq!(by_id("TorCard::tor-center").is_some(), true);
+                mark.invoke_accessible_default_action();
+                crate::keys_tests::draw(&window);
+                assert!(by_id("Dashboard::tor-card").is_none(), "{width}: closed");
+            }
+        }
+    }
+    lamps.set_tor_open(true);
+    crate::keys_tests::draw(&window);
+    by_id("TorCard::tor-center").ok_or("the way on")?.invoke_accessible_default_action();
+    assert!(app.global::<crate::ui::ConnectionCheck>().get_center_open() && !lamps.get_tor_open());
     app.hide()?;
     Ok(())
 }

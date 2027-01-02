@@ -379,6 +379,7 @@ struct HomeView: View {
             }
             .font(.callout)
             .accessibilityElement(children: .combine)
+            TorMark()
             if !(session.home.good || session.home.calm), let share = session.home.share {
                 ProgressView(value: share).frame(maxWidth: 360)
             }

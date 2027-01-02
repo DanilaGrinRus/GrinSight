@@ -2300,7 +2300,7 @@ fn review_first_run() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(0);
             // the lines the page of the password shares with the wallet are said in this language too
             fill_sample(&app);
-            app.set_tor_way(tr("Tor without bridges", "Tor без мостов").into());
+            app.global::<ui::Lamps>().set_tor_way(tr("Tor without bridges", "Tor без мостов").into());
             app.set_has_profile(false);
             app.set_login_note(SharedString::new());
             app.set_page(0);
@@ -3025,9 +3025,6 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     };
                     if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     shot("details")?;
-                    for id in ["BalanceTools::coins", "BalanceTools::scan"] {
-                        assert!(i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id).next().is_some(), "{lang} {width}: {id}");
-                    }
                     if width < 760 { activate("PhoneBalance::my-details")?; } else if !crate::package01_tests::turn_card(&app) { return Err(format!("{lang} {width}: the card").into()); }
                     slint::platform::update_timers_and_animations();
                     people.set_tab(0);
@@ -3212,7 +3209,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.set_own_nodes("None".into());
     app.set_has_profile(false);
     app.set_app_version("GrinSight 0.6.8".into());
-    app.set_tor_way("Tor без мостов".into());
+    app.global::<ui::Lamps>().set_tor_way("Tor без мостов".into());
     let setup = app.global::<ui::Onboarding>();
     for (phone, lang, tint, look) in [(false, "ru", ui::Tint::Aurora, "aurora"), (false, "en", ui::Tint::Day, "day"), (true, "ru", ui::Tint::Aurora, "phone"), (true, "de", ui::Tint::Forest, "phone-forest")] {
         set_language(&app, lang);
@@ -3381,6 +3378,26 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
         settle();
         draw(&window, &dir.join(format!("{look}-more.bmp")))?;
         if !phone { crate::package01_tests::button(&app, tr("Close", "Закрыть"))?.invoke_accessible_default_action(); settle(); }
+        // Tor in its mark and the small window of it; then the contact card
+        app.set_phone_tab(0);
+        if !phone { window.set_size(PhysicalSize::new(1335, 1440)); }
+        lamps.set_tor_tone(1);
+        lamps.set_tor(tr("working", "работает").into());
+        lamps.set_tor_hint("".into());
+        settle();
+        lamps.set_tor_open(false);
+        i_slint_backend_testing::ElementHandle::find_by_element_type_name(&app, "TorMark").next().ok_or("mark of Tor")?.invoke_accessible_default_action();
+        settle();
+        draw(&window, &dir.join(format!("{look}-tor.bmp")))?;
+        lamps.set_tor_open(false);
+        if !phone {
+            window.set_size(PhysicalSize::new(1920, 1290));
+            settle();
+            crate::package01_tests::turn_card(&app);
+            settle();
+            draw(&window, &dir.join(format!("{look}-card.bmp")))?;
+            crate::package01_tests::turn_card(&app);
+        }
     }
     // the conversation with a payment in it, and the window of the bell
     for (phone, look) in [(false, "simple"), (true, "phone-simple")] {

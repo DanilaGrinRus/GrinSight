@@ -4393,7 +4393,9 @@ dependencies = [
  "fly-ui-part-centertitle",
  "fly-ui-part-commandrow",
  "fly-ui-part-decisionlist",
+ "fly-ui-part-dot",
  "fly-ui-part-fact",
+ "fly-ui-part-fact-root-1-2",
  "fly-ui-part-ground",
  "fly-ui-part-gszkrpanel",
  "fly-ui-part-hivebackdrop",
@@ -4402,8 +4404,11 @@ dependencies = [
  "fly-ui-part-hiveghost",
  "fly-ui-part-linkcard",
  "fly-ui-part-peoplepage",
+ "fly-ui-part-replyexpired",
  "fly-ui-part-requisitescard",
  "fly-ui-part-sheetheader",
+ "fly-ui-part-torcard",
+ "fly-ui-part-tormark",
  "fly-ui-part-walletnamebutton",
  "slint",
 ]
@@ -4433,6 +4438,14 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-decisionanswers",
  "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-dot"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "slint",
 ]
 
@@ -4481,6 +4494,15 @@ dependencies = [
 
 [[package]]
 name = "fly-ui-part-fact"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-fact-root-1-2"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
@@ -4724,11 +4746,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-publishrefused"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-rendererchoice"
 version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-pathline",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-replyexpired"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4740,8 +4780,8 @@ dependencies = [
  "fly-ui-base",
  "fly-ui-part-addressline",
  "fly-ui-part-boardfeed",
- "fly-ui-part-linkcard",
  "fly-ui-part-pathline",
+ "fly-ui-part-publishrefused",
  "fly-ui-part-sheetheader",
  "slint",
 ]
@@ -4816,6 +4856,26 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-torcard"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-dot",
+ "fly-ui-part-fact",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-part-tormark"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-dot",
  "slint",
 ]
 

@@ -280,9 +280,6 @@ msgstr "按联系人"
 msgid "By hand"
 msgstr "手动"
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "手动：每笔付款都是一段需要您自己转交的文本。"
-
 #. runtime
 msgid "C"
 msgstr "C"
@@ -1976,9 +1973,6 @@ msgstr "您的地址 Tor：状态未知，钱包无响应。"
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor 未返回结果，无法确定该地址的钱包是否收到付款。"
 
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "已选择 Tor，但目前无法投递。付款需手动交付。"
-
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
 msgstr "Tor 已连接 · 消息和交易通过 Tor 发送"
@@ -1994,15 +1988,9 @@ msgstr "Tor 仍在连接。请约一分钟后重试，或手动交付文本。"
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor 会立即关闭，钱包保持打开。重新开启 Tor 前，付款将直接发送。"
 
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor 已关闭，每笔付款都需要您亲自交付文本。"
-
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor 已关闭。交易会直接发送到网络，节点能看到您的地址。"
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor：向联系人或 grin1 地址付款会自动送达。"
 
 msgid "Total to be spent"
 msgstr "合计支出"
@@ -2769,9 +2757,6 @@ msgstr "Nostr 中继设置"
 msgid "Direct chat"
 msgstr "直接聊天"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "向联系人付款时手动传递 Slatepack。向 grin1 地址付款仍通过 Tor。"
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "聊天服务已就绪。直接连接时中继能看到您的 IP。"
@@ -2834,9 +2819,6 @@ msgstr "这也会投递待处理的 Slatepack 消息。交易向 Grin 网络广�
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "代理负责解析中继名称，并能看到您的 IP 地址。"
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "联系人付款使用所选的 Nostr 连接。"
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "自动投递不可用时，请选择 Nostr 连接或手动传递 Slatepack。"
 
@@ -2852,9 +2834,6 @@ msgstr "直连"
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "向 grin1 地址投递需要 Tor。请重新选择投递方式。"
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "在“发送”中选择 GlauxMail 联系人。"
 
 msgid "Listening"
 msgstr "正在监听"
@@ -2981,9 +2960,6 @@ msgstr "已保存的付款回复已超过送达期限。请在“所有付款”
 #. runtime
 msgid "Use at least twelve characters for the new password."
 msgstr "新密码至少需要十二个字符。"
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "自动接收：启用后，可自动接收已验证的 Nostr 联系人的付款。其他付款仍需您确认。"
 
 msgid "Collapse {}"
 msgstr "折叠{}"
@@ -4829,9 +4805,6 @@ msgstr "成熟中"
 
 msgid "not to be spent"
 msgstr "不花费"
-
-msgid "in all"
-msgstr "总计"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "仍在查找您的资金：金额可能增加。"
@@ -7824,9 +7797,6 @@ msgstr "无法保存联系人。请检查名称和地址。"
 msgid "Cannot read the Tor bridges."
 msgstr "无法读取 Tor 网桥。"
 
-msgid "Check My listings"
-msgstr "查看“我的公告”"
-
 #. runtime
 msgid "Choose a connection first."
 msgstr "请先选择连接。"
@@ -8649,9 +8619,6 @@ msgstr "通过直连重新发送"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "已过期的邀请将替换为新邀请。"
-
-msgid "Unread in groups: {}"
-msgstr "群组未读：{}"
 
 #. runtime
 msgid "Contact publication unconfirmed"
@@ -9730,15 +9697,6 @@ msgstr "已保存的名片"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "身份已迁移。请重新核对。"
-
-msgid "Home tiles"
-msgstr "首页卡片"
-
-msgid "Move up"
-msgstr "上移"
-
-msgid "Move down"
-msgstr "下移"
 
 msgid "Markets"
 msgstr "交易所"
@@ -11655,9 +11613,6 @@ msgstr "开启公告板"
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP。可在网络中心分别关闭。"
 
-msgid "always on"
-msgstr "始终显示"
-
 #. runtime
 msgid "simple or detailed"
 msgstr "简洁或详细"
@@ -13426,3 +13381,6 @@ msgstr "在此显示更多按钮"
 
 msgid "Fewer buttons here"
 msgstr "在此显示较少按钮"
+
+msgid "The way to Tor"
+msgstr "通往 Tor 的方式"

@@ -6,7 +6,7 @@ import { PerchedBear } from "sync-scene.slint";
 
 import { Switch, SwitchRow } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Session, Wallets, Scene, Money } from "theme.slint";
+import { Lamps, Theme, Device, Settings, Session, Wallets, Scene, Money } from "theme.slint";
 import { PathLine, WalletPaths } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
@@ -551,8 +551,6 @@ export component Login inherits Rectangle {
     callback create();
     callback restore();
     callback options();
-    // How Tor is reached, set before unlocking too
-    in property <string> tor-way;
     callback tor();
     // Tor is not used at all: one switch, taken at the next opening
     in property <bool> without-tor;
@@ -874,7 +872,7 @@ export component Login inherits Rectangle {
                         enabled: !root.busy;
                         title: @tr("Connection");
                         why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock.");
-                        note: root.tor-way;
+                        note: Lamps.tor-way;
                         VerticalLayout { alignment: center; login-tor := Btn { kind: BtnKind.text; enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Connection"); clicked => { root.setup(); } } }
                     }
                     if !root.without-tor: OptionRow {

@@ -36,8 +36,6 @@ export global Groups {
     in-out property <[GroupRow]> list;
     in-out property <[string]> previews;
     in-out property <int> unread;
-    out property <string> label: root.unread > 0 ? @tr("Unread in groups: {}", root.unread)
-        : root.list.length > 0 ? @tr("Groups") + " · " + root.list.length : @tr("Groups");
     callback displayed(int, string);
     in-out property <[PickRow]> picks;
     in-out property <int> picked;

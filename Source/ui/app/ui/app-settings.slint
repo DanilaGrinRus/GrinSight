@@ -1,6 +1,6 @@
 import { Miner } from "miner-state.slint";
 import { Till } from "till.slint";
-import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, Segment, Segmented, ToggleChip, FormError, BtnKind, RowKeys } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
 import { Theme, Tint, Device, Settings, Glaux, Help, Lamps } from "theme.slint";
@@ -12,7 +12,7 @@ import { ConnectionCheck } from "connection.slint";
 import { Commands } from "flow.slint";
 import { Marketplace, BackupStatus } from "marketplace.slint";
 import { SyncRow } from "app-types.slint";
-import { Switch, RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
+import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
 // O73: the numbers of synchronisation, in a window of their own; what the
@@ -291,7 +291,7 @@ export component SettingsSaveError inherits VerticalLayout {
 export enum SettingsCategory { appearance, security, network, payments, recovery, updates }
 
 // The simple view: one page of what is looked for, and the few pages behind it
-enum SimplePage { list, colour, tiles, updates }
+enum SimplePage { list, colour, updates }
 
 export component SettingsSheet inherits Sheet {
     in property <bool> auto-on;
@@ -367,7 +367,7 @@ export component SettingsSheet inherits Sheet {
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
     title: root.full || root.page == SimplePage.list ? @tr("Settings")
-        : root.page == SimplePage.colour ? @tr("Theme") : root.page == SimplePage.tiles ? @tr("Home tiles") : @tr("Updates");
+        : root.page == SimplePage.colour ? @tr("Theme") : @tr("Updates");
     card-width: root.full ? 820px : 460px;
     back-label: !root.full && root.page != SimplePage.list ? @tr("Settings") : "";
     back-navigates: root.back-label != "";
@@ -431,7 +431,6 @@ export component SettingsSheet inherits Sheet {
                     RowLine { }
                     simple-language := LinkRow { title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
                     RowLine { }
-                    simple-tiles := LinkRow { title: @tr("Home tiles"); clicked => { root.page = SimplePage.tiles; } }
                 }
                 RowGroup {
                     simple-password := LinkRow { title: @tr("Password and words"); clicked => { root.open(7); } }
@@ -467,7 +466,7 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Appearance
-            if root.full ? root.category == SettingsCategory.appearance : root.page == SimplePage.colour || root.page == SimplePage.tiles: VerticalLayout {
+            if root.full ? root.category == SettingsCategory.appearance : root.page == SimplePage.colour: VerticalLayout {
                 spacing: 16px;
                 if root.full || root.page == SimplePage.colour: RowGroup {
                     caption: root.full ? @tr("Colour") : "";
@@ -512,66 +511,6 @@ export component SettingsSheet inherits Sheet {
                     }
                 }
                 if root.full && Settings.renderer-available: RendererChoice { }
-                if root.full || root.page == SimplePage.tiles: RowGroup {
-                    caption: root.full ? @tr("Home tiles") : "";
-                    // a phone has no tiles for people, the board and the exchange: they are in its bar
-                    for id[i] in Settings.home-tiles: tile-row := HorizontalLayout {
-                        private property <bool> idle: Device.phone && Math.abs(id) >= 2 && Math.abs(id) <= 4;
-                        height: self.idle ? 0px : 48px;
-                        visible: !self.idle;
-                        spacing: 5px;
-                        Rectangle {
-                            width: 32px;
-                            for line in 3: Rectangle {
-                                x: (parent.width - self.width) / 2;
-                                y: parent.height / 2 - 6px + line * 5px;
-                                width: 14px; height: 2px; border-radius: 1px; background: Theme.muted;
-                            }
-                            handle := TouchArea {
-                                mouse-cursor: grab;
-                                pointer-event(e) => {
-                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                                        if Math.abs(self.mouse-y - self.pressed-y) > 24px {
-                                            Settings.adjust-tile(i, clamp(round((self.mouse-y - self.pressed-y) / 48px), -i, 5-i));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        home-tile := Rectangle {
-                            // what waits for the owner is always on the main screen
-                            private property <bool> fixed: Math.abs(id) == 1;
-                            horizontal-stretch: 1;
-                            border-radius: Theme.corner(10px);
-                            border-width: tile-focus.has-focus ? 2px : 0px;
-                            border-color: Theme.accent;
-                            background: tile-touch.has-hover ? Theme.soft : transparent;
-                            accessible-role: button;
-                            accessible-label: Settings.tile-name(id) + (self.fixed ? " · " + @tr("always on") : "");
-                            accessible-enabled: !self.fixed;
-                            accessible-checkable: true; accessible-checked: Settings.tile-on(id);
-                            accessible-action-default => { if !self.fixed { Settings.toggle-tile(i, id); } }
-                            tile-focus := FocusScope {
-                                enabled: !home-tile.fixed;
-                                key-pressed(event) => {
-                                    if event.text == " " || event.text == "\n" { Settings.toggle-tile(i, id); return accept; }
-                                    reject
-                                }
-                            }
-                            tile-touch := TouchArea { enabled: !home-tile.fixed; mouse-cursor: pointer; clicked => { Settings.toggle-tile(i, id); } }
-                            HorizontalLayout {
-                                padding-left: 6px; padding-right: 8px; spacing: 8px;
-                                Text { text: Settings.tile-name(id); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                if home-tile.fixed: Text { text: @tr("always on"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-                                if !home-tile.fixed: VerticalLayout { alignment: center; Switch { on: Settings.tile-on(id); } }
-                            }
-                        }
-                        IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
-                            enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
-                        IconBtn { sign: "M 5 9 L 12 16 L 19 9"; says: @tr("Move down") + " · " + Settings.tile-name(id);
-                            enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
-                    }
-                }
                 if root.full || root.page == SimplePage.colour: RowGroup {
                     animations-row := SwitchRow {
                         sign: Icons.eye;

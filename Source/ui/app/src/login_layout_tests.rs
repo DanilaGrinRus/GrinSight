@@ -719,9 +719,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     paint();
     app.global::<crate::ui::Settings>().set_rail_open(true);
     paint();
-    assert!(crate::package01_tests::turn_card(&app));
-    paint();
-    button(&app, "GlauxMail")?.invoke_accessible_default_action();
+    g.invoke_open();
     paint();
     assert_eq!(app.get_sheet(), 18);
     // Three steps; with reception off the window opens at the first

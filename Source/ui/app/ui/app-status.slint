@@ -1,3 +1,4 @@
+import { RowSigns } from "setting-rows.slint";
 import { NoticeBell } from "notice-popups.slint";
 import { Decisions } from "decisions.slint";
 import { ChatRequests } from "request-state.slint";
@@ -6,7 +7,7 @@ import { ChatRequests } from "request-state.slint";
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { Scene, Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge, RowKeys } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, CountBadge, RowKeys } from "parts.slint";
 import { SyncScene } from "sync-scene.slint";
 import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
@@ -67,46 +68,6 @@ export component ChainGauge inherits Rectangle {
 
 
 // 0.4.9A Прибор: how payments go, by Send and Receive
-export component PaymentDelivery inherits VerticalLayout {
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
-    in property <bool> link-good;
-    in property <bool> addr-good;
-    property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
-    property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
-    spacing: 4px;
-    if Glaux.reply-window-expired: HorizontalLayout {
-        spacing: 8px;
-        Muted {
-            text: @tr("The delivery window for a saved payment reply expired. Check the payment in All payments.");
-            color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1;
-        }
-        Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        // The Tor / By hand choice is gone from here: Send asks how to
-        // deliver each payment, and "always by hand" is in Settings, Payments
-        if Glaux.available: glaux-button := Btn {
-            text: "GlauxMail";
-            size: M;
-            horizontal-stretch: 1;
-            kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
-            clicked => { Glaux.open(); }
-        }
-    }
-    HorizontalLayout {
-      spacing: 8px;
-      Muted {
-        font-size: 12px;
-        wrap: TextWrap.word-wrap;
-        overflow: elide;
-        min-width: 0px;
-        horizontal-stretch: 1;
-        text: Settings.by-hand ? @tr("By hand: every payment is a text you pass on yourself.") : root.non-tor-route ? @tr("Contact payments use the selected Nostr route.") : Glaux.enabled ? @tr("Choose GlauxMail contacts in Send.") : !root.tor-on ? @tr("Tor is switched off: every payment is a text you pass on yourself.") : (Settings.direct-chat || Settings.chat-proxy != "") ? @tr("Contact payments use manual Slatepack. Payments to a grin1 address still use Tor.") : (root.link-good || root.addr-good) ? "" : @tr("Tor is chosen, but delivery does not work now: payments go by hand.");
-      }
-    }
-}
 
 // The phone. One page shows one of four parts, picked in the bar
 // at the bottom: the wallet, its payments, its contacts, everything else.
@@ -427,8 +388,22 @@ export component PhoneMore inherits VerticalLayout {
             PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
             PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
             problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
+            if Settings.till-enabled: PhoneRow { sign: RowSigns.till; title: @tr("Point of sale"); clicked => { root.open(29); } }
+            if Settings.miner-enabled: PhoneRow { sign: RowSigns.miner; title: @tr("Miner payouts"); clicked => { root.open(30); } }
             PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.open(13); } }
             PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: true; clicked => { root.open(22); } }
         }
+    }
+}
+
+// A reply to a saved payment was not delivered in time: said on the main page until it is read.
+export component ReplyExpired inherits VerticalLayout {
+    if Glaux.reply-window-expired: HorizontalLayout {
+        spacing: 8px;
+        Muted {
+            text: @tr("The delivery window for a saved payment reply expired. Check the payment in All payments.");
+            color: Theme.warn; wrap: word-wrap; horizontal-stretch: 1;
+        }
+        Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
     }
 }

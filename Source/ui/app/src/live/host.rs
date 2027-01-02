@@ -119,7 +119,7 @@ pub(crate) fn tor_way(app: &App) {
         Mode::WebTunnel => "WebTunnel".to_string(),
         Mode::Meek => tr("Through meek · very slow", "Через meek · очень медленно").to_string(),
     };
-    app.set_tor_way(words.into());
+    app.global::<crate::ui::Lamps>().set_tor_way(words.into());
 }
 
 pub(super) fn own_error_words(e: crate::tor::OwnError) -> String {

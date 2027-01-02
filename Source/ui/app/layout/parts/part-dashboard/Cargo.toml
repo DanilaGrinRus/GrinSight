@@ -34,7 +34,9 @@ fly-ui-part-centertab = { path = "../part-centertab" }
 fly-ui-part-centertitle = { path = "../part-centertitle" }
 fly-ui-part-commandrow = { path = "../part-commandrow" }
 fly-ui-part-decisionlist = { path = "../part-decisionlist" }
+fly-ui-part-dot = { path = "../part-dot" }
 fly-ui-part-fact = { path = "../part-fact" }
+fly-ui-part-fact-root-1-2 = { path = "../part-fact-root-1-2" }
 fly-ui-part-ground = { path = "../part-ground" }
 fly-ui-part-gszkrpanel = { path = "../part-gszkrpanel" }
 fly-ui-part-hivebackdrop = { path = "../part-hivebackdrop" }
@@ -43,6 +45,9 @@ fly-ui-part-hivecell = { path = "../part-hivecell" }
 fly-ui-part-hiveghost = { path = "../part-hiveghost" }
 fly-ui-part-linkcard = { path = "../part-linkcard" }
 fly-ui-part-peoplepage = { path = "../part-peoplepage" }
+fly-ui-part-replyexpired = { path = "../part-replyexpired" }
 fly-ui-part-requisitescard = { path = "../part-requisitescard" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
+fly-ui-part-torcard = { path = "../part-torcard" }
+fly-ui-part-tormark = { path = "../part-tormark" }
 fly-ui-part-walletnamebutton = { path = "../part-walletnamebutton" }

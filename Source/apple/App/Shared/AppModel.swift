@@ -479,8 +479,7 @@ final class AppModel {
         use(language)
         do {
             guard let place else { return }
-            var changes: [String: String?] = ["lang": language.rawValue]
-            _ = try place.settings(changes)
+            _ = try place.settings(["lang": language.rawValue])
         } catch { loginError = Say.error(error) }
     }
 }

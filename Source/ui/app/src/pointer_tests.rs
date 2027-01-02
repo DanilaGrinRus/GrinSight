@@ -141,8 +141,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.set_live(true);
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
-    for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
-        if sheet == 22 { click(&app, "My contact card")?; }
+    for (name, sheet) in [("Send", 1), ("Receive", 4)] {
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
@@ -155,8 +154,12 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         }
         dismiss(&app, 0)?;
     }
-    if control(&app, "My contact card")?.accessible_checked() == Some(true) {
-        click(&app, "My contact card")?;
+    // the rare things are lines of More, one press away
+    for (name, sheet) in [("Manage coins", 13), ("Find coins", 22)] {
+        click(&app, "More")?;
+        click(&app, name)?;
+        assert_eq!(app.get_sheet(), sheet, "{name}");
+        dismiss(&app, 0)?;
     }
     app.set_verified_chip("In sync".into());
     for (action, sheet) in [("Manage coins", 13), ("Find coins", 22)] {

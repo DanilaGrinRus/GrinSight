@@ -1,0 +1,122 @@
+// Tor in one small mark beside the state of the wallet, and the little window a
+// press opens: how Tor is reached now and what goes through it. It changes
+// nothing; the choices are in the network center.
+import { Theme, Lamps } from "theme.slint";
+import { Btn, BtnSize, BtnKind, Card, Icons, IconBtn, Muted } from "parts.slint";
+import { ConnectionCheck } from "connection-state.slint";
+
+// where the mark stands that was pressed: its window opens under it
+export global TorPlace {
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+global TorTone {
+    // 0 not in use, 3 coming up, 1 working, 2 needs attention. Work without Tor is a choice, not a fault.
+    public pure function ink(tone: int) -> color {
+        return tone == 1 ? Theme.state-ok : tone == 2 ? Theme.warn : tone == 3 ? Theme.state-busy : Theme.muted;
+    }
+}
+
+component Dot inherits VerticalLayout {
+    in property <int> tone;
+    alignment: center;
+    Rectangle { width: 8px; height: 8px; border-radius: 4px; background: TorTone.ink(root.tone); }
+}
+
+export component TorMark inherits Rectangle {
+    // a phone is pressed with a finger
+    in property <bool> touch-size;
+    private property <bool> shown: Lamps.tor-open;
+    function turn() {
+        TorPlace.x = root.absolute-position.x;
+        TorPlace.y = root.absolute-position.y + root.height + 4px;
+        Lamps.tor-open = !Lamps.tor-open;
+    }
+    height: root.touch-size ? 36px : 32px;
+    width: line.preferred-width + 20px;
+    horizontal-stretch: 0;
+    border-radius: root.touch-size ? Theme.corner(18px) : Theme.corner(9px);
+    border-width: root.touch-size || keys.has-focus ? 1px : 0px;
+    border-color: keys.has-focus ? Theme.accent : Theme.frame-strong;
+    background: root.shown || area.has-hover || area.pressed ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: "Tor · " + Lamps.tor;
+    accessible-expandable: true;
+    accessible-expanded: root.shown;
+    accessible-action-default => { root.turn(); }
+    line := HorizontalLayout {
+        x: 10px; width: parent.width - 20px;
+        spacing: 6px;
+        Dot { tone: Lamps.tor-tone; }
+        Text {
+            text: "Tor"; font-size: 13px; font-weight: root.touch-size ? 600 : 500; vertical-alignment: center;
+            color: Lamps.tor-tone == 0 ? Theme.muted : Theme.text;
+        }
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.turn(); return accept; }
+            reject
+        }
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.turn(); } }
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> about;
+    in property <string> says;
+    in property <int> tone: 1;
+    spacing: 12px;
+    accessible-role: text;
+    accessible-label: root.about + ": " + root.says;
+    Muted { text: root.about; font-size: 13px; vertical-alignment: top; }
+    Text {
+        text: root.says; color: root.tone == 2 ? Theme.warn : Theme.text; font-size: 13px; font-weight: 500;
+        horizontal-alignment: right; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1;
+    }
+}
+
+export component TorCard inherits Card {
+    in property <bool> address-good;
+    callback to-center();
+    private property <bool> off: Lamps.tor-tone == 0;
+    background: Theme.card;
+    accessible-role: groupbox;
+    accessible-label: "Tor";
+    TouchArea { }
+    VerticalLayout {
+        padding: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            spacing: 8px;
+            Dot { tone: Lamps.tor-tone; }
+            Text { text: "Tor · " + Lamps.tor; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; accessible-role: text; }
+            IconBtn { width: 32px; sign: Icons.close; says: @tr("Close"); clicked => { Lamps.tor-open = false; } }
+        }
+        if !root.off && Lamps.tor-way != "": Fact { about: @tr("The way to Tor"); says: Lamps.tor-way; }
+        if !root.off: Fact {
+            about: @tr("Your address");
+            says: root.address-good ? @tr("reachable") : Lamps.tor-tone == 3 ? @tr("connecting") : @tr("not reachable yet");
+            tone: root.address-good || Lamps.tor-tone != 2 ? 1 : 2;
+        }
+        if Lamps.nostr-configured != "": Fact {
+            about: @tr("Messages");
+            says: Lamps.nostr-configured == "direct" ? @tr("directly") : Lamps.nostr-configured == "socks5" ? "SOCKS5" : @tr("via Tor");
+        }
+        Fact { about: @tr("Blocks"); says: ConnectionCheck.sync-over-tor ? @tr("via Tor") : @tr("directly"); }
+        if Lamps.tor-hint != "" && Lamps.tor-tone != 1: Muted { text: Lamps.tor-hint; font-size: 12px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if !root.off && ConnectionCheck.available: tor-check := Btn {
+                size: BtnSize.S; text: @tr("Check"); accessible-label: @tr("Check the connection");
+                clicked => { Lamps.tor-open = false; ConnectionCheck.begin(); }
+            }
+            tor-center := Btn {
+                size: BtnSize.S; kind: BtnKind.text; text: @tr("Network center");
+                clicked => { Lamps.tor-open = false; root.to-center(); }
+            }
+        }
+    }
+}

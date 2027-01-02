@@ -993,13 +993,11 @@ fn the_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result<(), B
         let _ = app.global::<Settings>().invoke_save();
         assert!(app.global::<Settings>().get_by_hand());
         assert!(!app.get_contact_delivery());
-        // a phone has the switch in the settings of the payments
-        if width == 360 {
-            app.set_sheet(16);
-            crate::package01_tests::all_settings(&app)?;
-            ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").nth(3).ok_or("payments")?.invoke_accessible_default_action();
-            screen.paint(width);
-        }
+        // the switch is in the settings of the payments, and nowhere else
+        app.set_sheet(16);
+        crate::package01_tests::all_settings(&app)?;
+        ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").nth(3).ok_or("payments")?.invoke_accessible_default_action();
+        screen.paint(width);
         let auto = if lang == "ru" { "Автоприём" } else { "Auto-receive" };
         let auto_selection = || {
             ElementHandle::find_by_accessible_label(&app, auto)
@@ -1012,8 +1010,7 @@ fn the_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result<(), B
         assert!(turned_on.get());
         app.set_auto_known(false);
         screen.paint(width);
-        if width == 360 { assert_eq!(auto_selection().checked()?.accessible_enabled(), Some(false), "unknown auto-receive cannot be switched"); }
-        else { assert!(auto_selection().is_none(), "unknown auto-receive must have no switch"); }
+        assert_eq!(auto_selection().checked()?.accessible_enabled(), Some(false), "unknown auto-receive cannot be switched");
         app.hide()?;
         drop(app);
 
@@ -1196,7 +1193,6 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             let app = screen.open(width)?;
             crate::set_language(&app, lang);
             app.global::<crate::ui::Settings>().set_rail_open(true);
-            app.global::<Glaux>().set_available(true);
             app.set_active_problems(12);
             screen.paint(width);
             let problems = problems_button(&app)?;
@@ -1204,27 +1200,17 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             let x = problems.absolute_position().x;
             assert!(x >= 0. && x + problems.size().width <= f32::from(width));
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
-            // No Tor / By hand choice beside GlauxMail any more
-            assert!(element(&app, "RequisitesCard::network-delivery").is_err());
             app.set_phone_tab(0);
             screen.paint(width);
             if width < 760 { element(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); } else { assert!(crate::package01_tests::turn_card(&app)); }
             screen.paint(width);
-            let glaux = button(&app, "GlauxMail")?;
-            let minimum = if width == 360 { 44. } else { 36. };
-            for control in [&glaux] {
-                let x = control.absolute_position().x;
-                assert!(x >= 0. && x + control.size().width <= f32::from(width), "{lang}: delivery button escapes a {width}px window");
-                assert!(control.size().height >= minimum, "{lang}: delivery button is smaller than {minimum}px");
-            }
-            assert_eq!(glaux.accessible_role(), Some(AccessibleRole::Button));
             // a phone shows the address and the key alone
             if width < 760 { app.hide()?; continue; }
             element(&app, "RequisitesCard::requisites-help")?.invoke_accessible_default_action();
             screen.paint(width);
             let help = app.global::<Help>();
             assert!(help.get_open());
-            assert_eq!(help.get_text().split("\n\n").count(), 8);
+            assert_eq!(help.get_text().split("\n\n").count(), 3);
             let card = element(&app, "App::help-card")?;
             let words = element(&app, "App::help-words")?;
             assert!(words.size().width <= card.size().width + 1. && card.size().width <= f32::from(width));
@@ -1256,11 +1242,7 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, lang);
             screen.paint(width);
-            let id = if width == 360 { "PhoneMore::help-row" } else { "Dashboard::more-help" };
-            if width != 360 {
-                element(&app, "FlowRail::rail-more")?.invoke_accessible_default_action();
-                screen.paint(width);
-            }
+            let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-compact" };
             if width == 360 {
                 app.set_phone_tab(3);
                 screen.paint(width);
@@ -2715,14 +2697,6 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
     let weak = app.as_weak();
     app.on_open_tor(move || { if let Some(app) = weak.upgrade() { app.set_sheet(12); } });
     screen.paint(1280);
-    // the gear by «Check» opens the network center, where all of it is
-    assert!(crate::package01_tests::turn_card(&app));
-    screen.paint(1280);
-    element(&app, "RequisitesCard::requisites-network")?.invoke_accessible_default_action();
-    screen.paint(1280);
-    let center = app.global::<crate::ui::ConnectionCheck>();
-    assert!(center.get_center_open() && app.get_sheet() == 0);
-    center.set_center_open(false);
     app.invoke_open_tor();
     screen.paint(1280);
     assert_eq!(app.get_sheet(), 12);
@@ -3213,9 +3187,9 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
             let (p,s) = geometry()?;
             assert!(// the decision at the top moves the whole page down, and nothing is stretched
                 [(p.x-initial.0.x),(p.y-initial.0.y)+(s.height-initial.1.height),(s.width-initial.1.width)].iter().all(|d| d.abs() < 0.5), "{width}px with {count} active payments");
-            let network = element(&app, "RequisitesCard::requisites-network")?;
-            let details = element(&app, "Dashboard::flow-requisites")?;
-            assert!(network.absolute_position().x + network.size().width <= details.absolute_position().x + details.size().width);
+            let card = element(&app, "Dashboard::flow-requisites")?;
+            let publish = element(&app, "RequisitesCard::publish-contact")?;
+            assert!(publish.absolute_position().x + publish.size().width <= card.absolute_position().x + card.size().width);
         }
         let service = std::rc::Rc::new(std::cell::Cell::new(0));
         let target = service.clone();
@@ -3577,14 +3551,6 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
             details.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(details.accessible_checked(), Some(true));
-            // With the address and message key present the scan button can
-            // be below the fold. Slint skips clipped elements during lookup.
-            let scroll = |delta_y| {
-                app.window().dispatch_event(WindowEvent::PointerScrolled {
-                    position: LogicalPosition::new(170., 380.), delta_x: 0., delta_y,
-                });
-                screen.paint(width);
-            };
             let visible = |label| -> TestResult<()> {
                 let action = button(&app, label)?;
                 let pos = action.absolute_position();
@@ -3593,9 +3559,6 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
                 assert!(pos.y >= 0. && pos.y + size.height <= 780., "{label}");
                 Ok(())
             };
-            scroll(-280.);
-            visible("Найти монеты")?;
-            scroll(280.);
             visible("Скрыть личные данные")?;
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("privacy-entry.bmp"))?;

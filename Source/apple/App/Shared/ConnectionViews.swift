@@ -225,6 +225,90 @@ struct ConnectionView: View {
     }
 }
 
+/// Tor in one small mark under the state of the wallet. A press opens how Tor is
+/// reached now and what goes through it; the choices are on the page of the connection.
+struct TorMark: View {
+    @Environment(Session.self) private var session
+    @State private var isOpen = false
+
+    private enum Tone { case off, coming, works, fails }
+
+    private var tone: Tone {
+        guard let connection = session.connection, !connection.isPending, !connection.isDirect, !session.torOff else { return .off }
+        switch session.receiving.address {
+        case .ready: return .works
+        case .failed: return .fails
+        case .connecting, .unknown: return .coming
+        case .withoutTor, .notChosen: return .off
+        }
+    }
+
+    private var ink: Color {
+        switch tone {
+        case .off, .coming: return Paint.muted
+        case .works: return Paint.ok
+        case .fails: return Paint.warn
+        }
+    }
+
+    private var words: String {
+        switch tone {
+        case .off: return session.connection?.isPending == false ? L("off") : L("Not chosen yet")
+        case .coming: return L("connecting")
+        case .works: return L("working")
+        case .fails: return L("not connected")
+        }
+    }
+
+    private var said: String { "Tor · " + words }
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: tone == .coming || tone == .off ? "circle" : "circle.fill").font(.system(size: 8)).foregroundStyle(ink)
+                Text(verbatim: "Tor").foregroundStyle(tone == .off ? Paint.muted : Paint.text)
+            }
+            .font(.callout)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(said)
+        .accessibilityLabel(said)
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) { card }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(ink).accessibilityHidden(true)
+                Text(said).font(.headline)
+            }
+            if let connection = session.connection, !connection.isPending {
+                if tone != .off {
+                    Line(L("The way to Tor"), Say.way(connection))
+                    Line(L("Your address"), tone == .works ? L("reachable") : tone == .coming ? L("connecting") : L("not reachable yet"))
+                }
+                Line(L("Messages"), tone == .off || connection.nostrDirect ? L("directly") : L("via Tor"))
+                Line(L("Blocks"), tone != .off && connection.syncOverTor ? L("via Tor") : L("directly"))
+            }
+            HStack {
+                if tone != .off, !session.tor.options.ways.isEmpty {
+                    Button(L("Check")) { leave(); session.tor.check(setup: false) }.disabled(session.tor.isRunning)
+                }
+                Button(L("Connection")) { leave() }
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 300)
+    }
+
+    /// The check and the choices are shown on the page of the connection.
+    private func leave() {
+        isOpen = false
+        session.page = .connection
+    }
+}
+
 /// What the wallet rests on, in four lines. Off by choice is not a fault.
 struct FourStates: View {
     @Environment(Session.self) private var session

@@ -280,9 +280,6 @@ msgstr "Nach Kontakt"
 msgid "By hand"
 msgstr "Manuell"
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "Von Hand: Jede Zahlung ist ein Text, den Sie selbst weitergeben."
-
 #. runtime
 msgid "C"
 msgstr "C"
@@ -1976,9 +1973,6 @@ msgstr "Tor für Ihre Adresse: unbekannt — die Wallet antwortet nicht"
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor hat kein Ergebnis gemeldet. Es ist unklar, ob die Wallet unter dieser Adresse die Zahlung erhalten hat."
 
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Tor ist ausgewählt, die Zustellung funktioniert aber gerade nicht. Zahlungen erfolgen manuell."
-
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
 msgstr "Tor ist verbunden · Nachrichten und Transaktionen gehen durch ihn"
@@ -1994,15 +1988,9 @@ msgstr "Die Verbindung zu Tor wird noch aufgebaut. Versuchen Sie es in einer Min
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor wird sofort ausgeschaltet, die Wallet bleibt geöffnet; danach gehen Zahlungen direkt, bis Sie Tor wieder einschalten."
 
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor ist ausgeschaltet: Jede Zahlung ist ein Text, den Sie selbst weitergeben."
-
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor ist ausgeschaltet: Transaktionen gehen direkt an das Netzwerk, der Knoten sieht Ihre Adresse"
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor: Die Wallet übermittelt Zahlungen an einen Kontakt oder eine grin1-Adresse automatisch."
 
 msgid "Total to be spent"
 msgstr "Gesamtbetrag"
@@ -2769,9 +2757,6 @@ msgstr "Nostr-Relay-Einstellungen"
 msgid "Direct chat"
 msgstr "Direkter Chat"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "Zahlungen an Kontakte werden manuell per Slatepack übermittelt. Zahlungen an eine grin1-Adresse nutzen weiterhin Tor."
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "Chatdienst bereit. Bei direkter Verbindung sieht das Relay Ihre IP."
@@ -2834,9 +2819,6 @@ msgstr "Dies gilt auch für ausstehende Slatepack-Nachrichten. Der Versand von T
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Der Proxy löst die Relay-Namen auf und sieht Ihre IP-Adresse."
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "Kontaktzahlungen laufen über die gewählte Nostr-Verbindung."
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "Wählen Sie eine Nostr-Verbindung oder geben Sie Slatepack von Hand weiter, solange die Zustellung nicht funktioniert."
 
@@ -2852,9 +2834,6 @@ msgstr "Direktverbindung"
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "Für die Zustellung an eine grin1-Adresse ist Tor erforderlich. Wählen Sie den Zustellweg erneut."
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "GlauxMail-Kontakte können unter „Senden“ ausgewählt werden."
 
 msgid "Listening"
 msgstr "Empfangsbereit"
@@ -2981,9 +2960,6 @@ msgstr "Die Zustellfrist für eine gespeicherte Zahlungsantwort ist abgelaufen. 
 #. runtime
 msgid "Use at least twelve characters for the new password."
 msgstr "Verwenden Sie mindestens zwölf Zeichen für das neue Passwort."
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "Automatischer Empfang: Zahlungen geprüfter Nostr-Kontakte können automatisch angenommen werden. Andere Zahlungen müssen Sie bestätigen."
 
 msgid "Collapse {}"
 msgstr "{} einklappen"
@@ -4829,9 +4805,6 @@ msgstr "reift"
 
 msgid "not to be spent"
 msgstr "nicht ausgeben"
-
-msgid "in all"
-msgstr "insgesamt"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "Die Suche nach Ihrem Geld läuft noch: der Betrag kann wachsen."
@@ -7824,9 +7797,6 @@ msgstr "Ein Kontakt konnte nicht gespeichert werden. Namen und Adressen prüfen.
 msgid "Cannot read the Tor bridges."
 msgstr "Tor-Brücken können nicht gelesen werden."
 
-msgid "Check My listings"
-msgstr "Meine Anzeigen prüfen"
-
 #. runtime
 msgid "Choose a connection first."
 msgstr "Zuerst eine Verbindung auswählen."
@@ -8649,9 +8619,6 @@ msgstr "Erneut direkt senden"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "Eine abgelaufene Einladung wird durch eine neue ersetzt."
-
-msgid "Unread in groups: {}"
-msgstr "Ungelesen in Gruppen: {}"
 
 #. runtime
 msgid "Contact publication unconfirmed"
@@ -9730,15 +9697,6 @@ msgstr "Gespeicherte Karten"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "Identität übertragen. Erneut prüfen."
-
-msgid "Home tiles"
-msgstr "Kacheln der Startseite"
-
-msgid "Move up"
-msgstr "Nach oben"
-
-msgid "Move down"
-msgstr "Nach unten"
 
 msgid "Markets"
 msgstr "Börse"
@@ -11655,9 +11613,6 @@ msgstr "Kleinanzeigen einschalten"
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "Kleinanzeigen und Börse verbinden sich, falls eingeschaltet, ebenfalls direkt und sehen Ihre IP. Beides lässt sich einzeln in der Netzwerkzentrale ausschalten."
 
-msgid "always on"
-msgstr "immer sichtbar"
-
 #. runtime
 msgid "simple or detailed"
 msgstr "einfach oder ausführlich"
@@ -13426,3 +13381,6 @@ msgstr "Mehr Schaltflächen hier"
 
 msgid "Fewer buttons here"
 msgstr "Weniger Schaltflächen hier"
+
+msgid "The way to Tor"
+msgstr "Weg zu Tor"

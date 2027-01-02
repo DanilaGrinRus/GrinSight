@@ -712,7 +712,6 @@ export component App inherits Window {
     in-out property <string> own-nodes-text;
     callback open-own();
     callback save-own(string);
-    in property <string> tor-way;
     in-out property <int> tor-mode;
     in-out property <string> tor-own-text;
     in property <bool> tor-program;
@@ -994,6 +993,7 @@ export component App inherits Window {
         }
         if Settings.choose-language { Settings.choose-language = false; return true; }
         if root.page == 1 && root.sheet == 0 && Marketplace.worth-open { Marketplace.worth-open = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Lamps.tor-open { Lamps.tor-open = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
         if root.clear-asking >= 0 { root.clear-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
@@ -1100,6 +1100,7 @@ export component App inherits Window {
                     }
                     if Commands.open { Commands.open = false; return accept; }
                     if Marketplace.worth-open { Marketplace.worth-open = false; return accept; }
+                    if Lamps.tor-open { Lamps.tor-open = false; return accept; }
                     return reject;
                 }
                 // Keep editing shortcuts inside the foreground network panel.
@@ -1150,7 +1151,6 @@ export component App inherits Window {
         height: (root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-position.y : root.height - root.safe-area-insets.bottom) - root.safe-area-insets.top;
         if root.page == 0: Login {
             version: root.version;
-            tor-way: root.tor-way;
             tor => { root.open-tor(); }
             // The window of choices again, from the options
             setup => { Onboarding.repeat-setup(root.has-profile); }
@@ -1252,7 +1252,6 @@ export component App inherits Window {
             address-groups: root.address-groups;
             phrase: root.phrase;
             phrase-label: root.phrase-label;
-            waiting: root.waiting;
             contact-payments: root.contact-payments;
             contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
@@ -1269,7 +1268,6 @@ export component App inherits Window {
             addr-line: root.addr-line;
             addr-good: root.addr-good;
             link-good: root.link-good;
-            auto-receive: root.auto-receive;
             leave => { root.leave(); }
             open(n) => {
                 if n == 14 { People.tab = 0; People.open = true; }
@@ -1279,7 +1277,7 @@ export component App inherits Window {
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
             }
             identity-made: root.identity-made;
-            auto-on: root.auto-on; auto-known: root.auto-known;
+            auto-on: root.auto-on;
             chat(i) => { root.open-chat(ContactRoutes.preferred(i)); }
             close-chat => { root.chat-closed(); }
             thread-state: {
@@ -1304,14 +1302,12 @@ export component App inherits Window {
             }
             apart-note: root.apart-note;
             make-identity => { root.make-identity(); }
-            set-auto(v) => { root.set-auto(v); }
             op-show(i) => { root.op-show(i); }
             op-tor-retry(i) => { root.op-tor-retry(i); }
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
             switch-tor(v) => { root.switch-tor(v); }
             switch-nostr(v) => { root.switch-nostr(v); }
-            tor-options => { ConnectionCheck.center-open = true; }
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
@@ -2580,8 +2576,8 @@ export component App inherits Window {
             has-key: root.identity-made;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
-            auto-on: root.auto-on;
-            auto-known: root.auto-known;
+            auto-on: root.auto-on; auto-known: root.auto-known;
+           
             auto-receive: root.auto-receive;
             switch-tor(v) => { root.switch-tor(v); }
             switch-nostr(v) => { root.switch-nostr(v); }

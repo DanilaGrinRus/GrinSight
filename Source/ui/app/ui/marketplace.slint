@@ -1547,6 +1547,28 @@ component PublishBtn inherits Btn {
     }
 }
 
+// A listing no relay took: its text is not lost, and it can be sent once more.
+component PublishRefused inherits VerticalLayout {
+    spacing: 6px;
+    MarketText { text: @tr("Not published"); color: Theme.warn; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if Marketplace.board-route != "direct": Btn {
+            size: S; kind: tonal; leading-icon: Icons.retry; text: @tr("Send again");
+            enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
+            clicked => { Marketplace.publish-again(); }
+        }
+        if Marketplace.board-route == "direct": Btn {
+            size: S; kind: tonal; text: @tr("Send again via Direct");
+            enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready" && Marketplace.direct-allowed;
+            clicked => { Marketplace.publish-again-direct(); }
+        }
+        draft := TextInput { visible: false; width: 0px; read-only: true; text: Marketplace.retry-text; }
+        Btn { size: S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
+    }
+}
+
 export component BoardPanel inherits Card {
     in property <bool> personal;
     private property <string> search <=> Marketplace.board-search;
@@ -1674,6 +1696,7 @@ export component BoardPanel inherits Card {
             MarketText { text: @tr("Publication is unconfirmed. Check My listings before publishing again."); color: Theme.warn; horizontal-stretch: 1; vertical-alignment: center; }
             if !root.personal: Btn { text: @tr("My listings"); size: S; clicked => { Marketplace.pick(2); } }
         }
+        if Marketplace.publish-state == "refused" && !Marketplace.edit-result: PublishRefused {}
         if Marketplace.board-enabled && root.feeding && !root.covered: HorizontalLayout {
             spacing: 6px;
             Rectangle {

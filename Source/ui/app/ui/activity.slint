@@ -1,8 +1,7 @@
-import { Btn, BtnKind, BtnSize, Icon, Icons, RowKeys } from "parts.slint";
+import { Icon, Icons, RowKeys } from "parts.slint";
 // The modules, how a publication goes, and the window of the bell.
-import { Theme, Tint } from "theme.slint";
+import { Theme } from "theme.slint";
 import { RowSigns } from "setting-rows.slint";
-import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { Sheet } from "flows.slint";
 import { NoticeFeed, NoticeLine } from "notice-popups.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
@@ -13,143 +12,7 @@ export global Activity {
     in-out property <int> open: -1;
 }
 
-// The module status is independent of its activity journal. Opening it
-// never grants consent, acknowledges a notice or submits a request.
-export component ModuleTile inherits Rectangle {
-    in property <string> sign;
-    in property <string> label;
-    in property <bool> available;
-    in property <bool> active;
-    in property <bool> ready;
-    in property <bool> loaded;
-    in property <string> detail;
-    in property <bool> starting;
-    in property <bool> permission;
-    in property <bool> trouble;
-    in property <string> route;
-    callback clicked();
-    private property <bool> good: root.available && root.active && root.ready && !root.trouble && !root.permission;
-    private property <color> ink: !root.available || !root.active ? Theme.muted
-        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.permission ? Theme.accent : root.starting ? Theme.muted : Theme.warn;
-    private property <string> status: !root.available ? @tr("Unavailable")
-        : !root.active ? @tr("Off") : root.permission ? @tr("Permission needed")
-        : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
-        : !root.good ? @tr("No connection")
-        : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
-    // Module colours identify the action. The dot and status describe connectivity.
-    private property <color> accent: !root.available || !root.active ? Theme.muted
-        : root.raised && Theme.tint != Tint.honey ? Theme.text
-        : root.sign == Icons.swap ? Theme.module-swap : Theme.module-board;
-    private property <bool> raised: root.available && (area.has-hover || focus.has-focus);
-    height: 72px;
-    horizontal-stretch: 1;
-    preferred-width: 1px;
-    border-width: 1px;
-    border-radius: Theme.corner(13px);
-    border-color: root.raised ? root.accent.with-alpha(0.78) : root.accent.mix(Theme.line, 0.20);
-    background: @linear-gradient(112deg,
-        root.accent.mix(Theme.card, area.pressed ? 0.18 : root.raised ? 0.13 : 0.07),
-        Theme.card 84%);
-    animate border-color { duration: 130ms; }
-    focus := FocusScope {
-        enabled: root.available;
-        key-pressed(event) => {
-            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
-            reject
-        }
-    }
-    accessible-role: button;
-    accessible-label: root.label + " · " + root.status;
-    accessible-enabled: root.available;
-    accessible-action-default => { if root.available { root.clicked(); } }
-    HorizontalLayout {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        padding-left: root.width < 145px ? 6px : 9px;
-        padding-right: 6px;
-        spacing: root.width < 145px ? 5px : 8px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: root.width < 155px ? 26px : 34px;
-                height: self.width;
-                border-radius: Theme.corner(10px);
-                border-width: 1px;
-                border-color: root.accent.with-alpha(0.21);
-                background: @linear-gradient(150deg, root.accent.with-alpha(0.23), root.accent.with-alpha(0.055));
-                Icon {
-                    sign: root.sign; size: root.width < 155px ? 17px : 21px;
-                    tint: root.accent; stroke-width: 1.8px;
-                    x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            min-width: 0px;
-            horizontal-stretch: 1;
-            spacing: 3px;
-            Text { text: root.label; font-size: 13px; font-weight: 600; color: Theme.text; overflow: elide; }
-            HorizontalLayout {
-                spacing: 5px;
-                VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.ink; } }
-                Text { text: root.good ? root.detail : (root.ink == Theme.warn ? Theme.caution : "") + root.status; font-size: 12px; color: root.ink; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
-            }
-            if root.good && (root.route == "tor" || root.route == "direct"): Text {
-                text: root.status; color: Theme.muted; font-size: 11px; overflow: elide;
-            }
-        }
-    }
-    area := TouchArea { enabled: root.available; mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
 
-export component ActivityBlock inherits Rectangle {
-    private property <string> phase: Marketplace.publish-state;
-    private property <bool> failed: root.phase == "refused" || root.phase == "unknown";
-    vertical-stretch: 0;
-    VerticalLayout {
-        spacing: 8px;
-        // Keep progress and retries separate from the board's connection state.
-        if root.phase == "working" || root.phase == "accepted" || root.failed: HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                min-width: 0px;
-                spacing: 1px;
-                Text {
-                    text: root.phase == "working" ? @tr("Publishing: proof of work, then the relays. Over Tor it takes up to a minute.")
-                        : root.phase == "accepted" ? Marketplace.accepted-text
-                        : root.phase == "unknown" && !Marketplace.edit-result ? @tr("Publication unconfirmed")
-                        : Marketplace.edit-result ? @tr("Check My listings") : @tr("Not published");
-                    color: root.failed ? Theme.failure : root.phase == "accepted" ? Theme.state-ok : Theme.muted;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
-                if root.failed && !Marketplace.edit-result: ModuleRoute { service: 5; }
-            }
-            if root.phase == "working": VerticalLayout { alignment: center; Icon { sign: Icons.spinner; size: 16px; tint: Theme.muted; } }
-            if root.failed && !Marketplace.edit-result: VerticalLayout { alignment: center;
-                draft := TextInput { visible: false; read-only: true; text: Marketplace.retry-text; }
-                Btn { size: BtnSize.S; text: @tr("Copy text"); clicked => { draft.select-all(); draft.copy(); draft.clear-selection(); } }
-                if Marketplace.board-route != "direct": Btn {
-                size: BtnSize.S;
-                kind: BtnKind.tonal;
-                leading-icon: Icons.retry;
-                text: @tr("Send again");
-                enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready";
-                clicked => { Marketplace.publish-again(); }
-                }
-                if Marketplace.board-route == "direct": Btn {
-                    size: BtnSize.S; kind: BtnKind.tonal;
-                    text: @tr("Send again via Direct");
-                    enabled: !Marketplace.board-busy && Marketplace.board-phase == "ready" && Marketplace.direct-allowed;
-                    clicked => { Marketplace.publish-again-direct(); }
-                }
-            }
-        }
-
-    }
-}
 
 // One thing that happened: a sign, who, what and when. Pressing it leads there.
 component EventLine inherits Rectangle {

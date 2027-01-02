@@ -280,9 +280,6 @@ msgstr "Kişiye göre"
 msgid "By hand"
 msgstr "Elle"
 
-msgid "By hand: every payment is a text you pass on yourself."
-msgstr "Elle: her ödeme, sizin ilettiğiniz bir metindir."
-
 #. runtime
 msgid "C"
 msgstr "K"
@@ -1976,9 +1973,6 @@ msgstr "Adresiniz için Tor: bilinmiyor — cüzdan yanıt vermiyor"
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor sonuç bildirmedi: bu adresteki cüzdanın ödemeyi alıp almadığı bilinmiyor"
 
-msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Tor seçili, ama teslimat şu anda çalışmıyor: ödemeler elle iletilir."
-
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
 msgstr "Tor bağlı · mesajlar ve işlemler onun üzerinden gidiyor"
@@ -1994,15 +1988,9 @@ msgstr "Tor hâlâ bağlanıyor. Bir dakika sonra yeniden deneyin veya metni ell
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor hemen kapatılır, cüzdan açık kalır; sonrasında siz Tor’u yeniden açana kadar ödemeler doğrudan gider."
 
-msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor kapalı: her ödeme, kendiniz ilettiğiniz bir metindir."
-
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor kapalı: işlemler ağa doğrudan gider, düğüm adresinizi görür"
-
-msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor: bir kişiye veya grin1 adresine yapılan ödeme kendiliğinden teslim edilir."
 
 msgid "Total to be spent"
 msgstr "Toplam harcanacak"
@@ -2769,9 +2757,6 @@ msgstr "Nostr röle ayarları"
 msgid "Direct chat"
 msgstr "Doğrudan sohbet"
 
-msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
-msgstr "Kişilere ödemeler Slatepack ile elle iletilir. grin1 adresine yapılan ödemeler yine Tor üzerinden gider."
-
 #. runtime
 msgid "Chat service ready. Direct connections expose your IP to the relay."
 msgstr "Sohbet hizmeti hazır. Doğrudan bağlantılar IP adresinizi röleye gösterir."
@@ -2834,9 +2819,6 @@ msgstr "Bu, bekleyen Slatepack mesajlarını da teslim eder. İşlemlerin Grin a
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Vekil sunucu röle adlarını çözümler ve IP adresinizi görür."
 
-msgid "Contact payments use the selected Nostr route."
-msgstr "Kişilere ödemeler seçilen Nostr yolundan gider."
-
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "Teslimat kullanılamıyorken bir Nostr yolu seçin veya Slatepack metnini elle iletin."
 
@@ -2852,9 +2834,6 @@ msgstr "Doğrudan bağlantı"
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "grin1 adresine teslimat için Tor gerekir. Teslim yöntemini yeniden seçin."
-
-msgid "Choose GlauxMail contacts in Send."
-msgstr "GlauxMail kişilerini Gönder bölümünde seçin."
 
 msgid "Listening"
 msgstr "Dinliyor"
@@ -2981,9 +2960,6 @@ msgstr "Kayıtlı bir ödeme yanıtının teslim süresi doldu. Ödemeyi “Tüm
 #. runtime
 msgid "Use at least twelve characters for the new password."
 msgstr "Yeni parola için en az on iki karakter kullanın."
-
-msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
-msgstr "Otomatik alma: açıkken doğrulanmış Nostr kişilerinden gelen ödemeler otomatik kabul edilebilir. Diğer ödemeler için yine onayınız gerekir."
 
 msgid "Collapse {}"
 msgstr "Daralt: {}"
@@ -4829,9 +4805,6 @@ msgstr "olgunlaşıyor"
 
 msgid "not to be spent"
 msgstr "harcanmayacak"
-
-msgid "in all"
-msgstr "toplam"
 
 msgid "The search for your money is still running: the amount can grow."
 msgstr "Paranız hâlâ aranıyor: tutar artabilir."
@@ -7824,9 +7797,6 @@ msgstr "Bir kişi kaydedilemedi. Adları ve adresleri kontrol edin."
 msgid "Cannot read the Tor bridges."
 msgstr "Tor köprüleri okunamıyor."
 
-msgid "Check My listings"
-msgstr "“İlanlarım” bölümüne bakın"
-
 #. runtime
 msgid "Choose a connection first."
 msgstr "Önce bir bağlantı seçin."
@@ -8649,9 +8619,6 @@ msgstr "Doğrudan yeniden gönder"
 
 msgid "An expired invitation will be replaced with a new one."
 msgstr "Süresi dolmuş davetin yerine yenisi oluşturulacak."
-
-msgid "Unread in groups: {}"
-msgstr "Gruplarda okunmamış: {}"
 
 #. runtime
 msgid "Contact publication unconfirmed"
@@ -9730,15 +9697,6 @@ msgstr "Kayıtlı kartvizitler"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "Kimlik taşındı. Yeniden doğrulayın."
-
-msgid "Home tiles"
-msgstr "Ana ekran kutuları"
-
-msgid "Move up"
-msgstr "Yukarı taşı"
-
-msgid "Move down"
-msgstr "Aşağı taşı"
 
 msgid "Markets"
 msgstr "Borsa"
@@ -11655,9 +11613,6 @@ msgstr "İlan panosunu aç"
 msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
 msgstr "İlan panosu ve borsa açıksa onlar da doğrudan bağlanır ve IP adresinizi görür. Her birini bağlantı merkezinden kapatabilirsiniz."
 
-msgid "always on"
-msgstr "her zaman görünür"
-
 #. runtime
 msgid "simple or detailed"
 msgstr "basit veya ayrıntılı"
@@ -13426,3 +13381,6 @@ msgstr "Burada daha çok düğme"
 
 msgid "Fewer buttons here"
 msgstr "Burada daha az düğme"
+
+msgid "The way to Tor"
+msgstr "Tor yolu"

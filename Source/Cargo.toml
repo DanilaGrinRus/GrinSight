@@ -139,11 +139,13 @@ fly-ui-part-dashboard = { incremental = false, debug = 0 }
 fly-ui-part-decisionanswers = { incremental = false, debug = 0 }
 fly-ui-part-decisionlist = { incremental = false, debug = 0 }
 fly-ui-part-decisionrow = { incremental = false, debug = 0 }
+fly-ui-part-dot = { incremental = false, debug = 0 }
 fly-ui-part-eventline = { incremental = false, debug = 0 }
 fly-ui-part-exchangeexplanationsheet = { incremental = false, debug = 0 }
 fly-ui-part-exchangesheet = { incremental = false, debug = 0 }
 fly-ui-part-face = { incremental = false, debug = 0 }
 fly-ui-part-fact = { incremental = false, debug = 0 }
+fly-ui-part-fact-root-1-2 = { incremental = false, debug = 0 }
 fly-ui-part-forkpicture = { incremental = false, debug = 0 }
 fly-ui-part-fundingsteps = { incremental = false, debug = 0 }
 fly-ui-part-glauxsheet = { incremental = false, debug = 0 }
@@ -166,7 +168,9 @@ fly-ui-part-outputscansheet = { incremental = false, debug = 0 }
 fly-ui-part-pathline = { incremental = false, debug = 0 }
 fly-ui-part-peoplepage = { incremental = false, debug = 0 }
 fly-ui-part-profiletransfersheet = { incremental = false, debug = 0 }
+fly-ui-part-publishrefused = { incremental = false, debug = 0 }
 fly-ui-part-rendererchoice = { incremental = false, debug = 0 }
+fly-ui-part-replyexpired = { incremental = false, debug = 0 }
 fly-ui-part-requisitescard = { incremental = false, debug = 0 }
 fly-ui-part-routeconfirmation = { incremental = false, debug = 0 }
 fly-ui-part-securitysheet = { incremental = false, debug = 0 }
@@ -175,6 +179,8 @@ fly-ui-part-settingssheet = { incremental = false, debug = 0 }
 fly-ui-part-sheetheader = { incremental = false, debug = 0 }
 fly-ui-part-snowscene = { incremental = false, debug = 0 }
 fly-ui-part-textbox = { incremental = false, debug = 0 }
+fly-ui-part-torcard = { incremental = false, debug = 0 }
+fly-ui-part-tormark = { incremental = false, debug = 0 }
 fly-ui-part-torsheet = { incremental = false, debug = 0 }
 fly-ui-part-walletnamebutton = { incremental = false, debug = 0 }
 fly-ui-part-wayssheet = { incremental = false, debug = 0 }
@@ -231,11 +237,13 @@ fly-ui-part-dashboard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-decisionanswers = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-decisionlist = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-decisionrow = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-dot = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-eventline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangeexplanationsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-exchangesheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-face = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fact = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-fact-root-1-2 = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-forkpicture = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-fundingsteps = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-glauxsheet = { opt-level = "z", codegen-units = 1 }
@@ -258,7 +266,9 @@ fly-ui-part-outputscansheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-pathline = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-peoplepage = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-profiletransfersheet = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-publishrefused = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-rendererchoice = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-replyexpired = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-requisitescard = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-routeconfirmation = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-securitysheet = { opt-level = "z", codegen-units = 1 }
@@ -267,6 +277,8 @@ fly-ui-part-settingssheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-sheetheader = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-snowscene = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-textbox = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-torcard = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-tormark = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-torsheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-walletnamebutton = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-wayssheet = { opt-level = "z", codegen-units = 1 }
