@@ -65,6 +65,8 @@ struct WorkButton: View {
 /// The frame of a window over the page: a title, the contents, a way out.
 struct Panel<Content: View>: View {
     let title: String
+    /// One question: on a Mac the window is as tall as what it says.
+    var short = false
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
@@ -78,15 +80,26 @@ struct Panel<Content: View>: View {
             }
             .padding(20)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-            }
+            if fits { filling } else { ScrollView { filling } }
         }
-        .frame(minWidth: 440, idealWidth: 520, minHeight: 360, idealHeight: 560)
+        .frame(minWidth: 440, idealWidth: 520, minHeight: fits ? nil : 360, idealHeight: fits ? nil : 560)
+        .fixedSize(horizontal: false, vertical: fits)
         .foregroundStyle(palette.text)
         .background(Backdrop())
+    }
+
+    private var fits: Bool {
+        #if os(macOS)
+        short
+        #else
+        false
+        #endif
+    }
+
+    private var filling: some View {
+        VStack(alignment: .leading, spacing: 14) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
     }
 }
 
