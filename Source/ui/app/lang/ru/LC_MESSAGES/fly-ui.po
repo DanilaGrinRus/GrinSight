@@ -7321,3 +7321,12 @@ msgstr "хочет добавить вас. Контакт с таким име�
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "Имя «{}» есть ещё у кого-то. Ваше с пометкой {}: назовите её своему человеку или пришлите ссылку."
+
+msgid "Get fresh points from nodes of the network"
+msgstr "Получать свежие точки от узлов сети"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "Запрос идёт через Tor, ваш IP-адрес они не видят. Каждую точку кошелёк проверяет сам."
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "Они видят ваш IP-адрес, как любой узел Grin. Каждую точку кошелёк проверяет сам."

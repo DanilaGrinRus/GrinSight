@@ -13444,3 +13444,12 @@ msgstr "님이 회원님을 추가하려고 합니다. 같은 이름의 연락�
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "“{}” 이름을 쓰는 사람이 또 있습니다. 회원님의 표시는 {}입니다. 상대에게 알려 주거나 링크를 보내세요."
+
+msgid "Get fresh points from nodes of the network"
+msgstr "네트워크 노드에서 최신 포인트 받기"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "Tor를 통해 요청하므로 IP 주소가 보이지 않습니다. 모든 포인트는 지갑이 직접 검증합니다."
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "모든 Grin 노드와 마찬가지로 IP 주소가 보입니다. 모든 포인트는 지갑이 직접 검증합니다."

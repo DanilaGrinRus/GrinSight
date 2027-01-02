@@ -13444,3 +13444,12 @@ msgstr "sizi eklemek istiyor. Bu adla bir kişiniz zaten var ve bu başka biri o
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "“{}” adını başka biri de kullanıyor. Sizinki {}: bunu tanıdığınıza söyleyin veya ona bağlantı gönderin."
+
+msgid "Get fresh points from nodes of the network"
+msgstr "Ağ düğümlerinden güncel noktalar al"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "Tor üzerinden sorulur ve IP adresinizi görmezler. Cüzdan her noktayı kendisi denetler."
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "Her Grin düğümü gibi IP adresinizi görürler. Cüzdan her noktayı kendisi denetler."

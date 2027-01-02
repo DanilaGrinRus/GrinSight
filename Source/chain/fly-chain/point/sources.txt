@@ -1,0 +1,3 @@
+# Who the wallet asks for newer points, one in a line: address:port or name:port.
+# Public addresses only, port 1024 or higher, at most 16. See ADR-099.
+# While nobody is named here, nobody is asked.

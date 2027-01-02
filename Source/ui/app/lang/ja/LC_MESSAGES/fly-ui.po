@@ -13444,3 +13444,12 @@ msgstr "があなたを追加しようとしています。同じ名前の連絡
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "「{}」という名前の人がほかにもいます。あなたの目印は {} です。相手に伝えるか、リンクを送ってください。"
+
+msgid "Get fresh points from nodes of the network"
+msgstr "ネットワークのノードから新しいポイントを受け取る"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "Tor 経由で問い合わせるため、IP アドレスは見えません。すべてのポイントをウォレット自身が検証します。"
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "Grin のどのノードとも同じく、IP アドレスが見えます。すべてのポイントをウォレット自身が検証します。"

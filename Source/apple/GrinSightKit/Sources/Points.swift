@@ -50,6 +50,8 @@ public struct PointShare: Sendable, Equatable {
     public let canShare: Bool
     public let lan: String?
     public let canReceive: Bool
+    /// The nodes named in the program are asked; `nil` when it names nobody.
+    public let listed: Bool?
     /// The source the owner named, and what came of asking it.
     public let from: String?
     public let news: String?
@@ -73,6 +75,7 @@ public struct PointShare: Sendable, Equatable {
         canShare = read["can_share"].isTrue
         lan = read["lan"].filled
         canReceive = read["can_receive"].isTrue
+        listed = read["listed"].isNull ? nil : read["listed"].isTrue
         from = read["from"].filled
         news = read["news"].filled
         height = read["height"].uint
@@ -137,6 +140,12 @@ extension Wallet {
     /// The one address to ask for newer points; `nil`: none.
     public func receivePoints(from source: String?) async throws -> PointShare {
         let request: JSONValue = ["action": "gszkr", "receive_from": .string(source ?? "")]
+        return PointShare(try Rules.call("point.share", ["answer": try await control(request)]))
+    }
+
+    /// Whether the nodes named in the program are asked for newer points.
+    public func receivePoints(fromListed on: Bool) async throws -> PointShare {
+        let request: JSONValue = ["action": "gszkr", "receive_listed": .bool(on)]
         return PointShare(try Rules.call("point.share", ["answer": try await control(request)]))
     }
 

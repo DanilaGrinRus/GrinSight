@@ -158,6 +158,7 @@ fn share(data: &Value) -> Option<Value> {
         "main": main, "tor": tor, "serving": serving, "mode": mode, "phase": phase, "warns": !CALM.contains(&phase),
         "can_lan": !tor && main && flag(data, "can_lan"), "can_share": !tor && flag(data, "can_share"), "lan": lan,
         "can_receive": main && flag(data, "can_receive"), "from": from, "news": from.map(|_| known(field(data, "/receive_phase"), NEWS)),
+        "listed": data.get("receive_listed").and_then(Value::as_bool).filter(|_| main),
         "height": count("height"), "waits": waits(field(data, "/point/state")), "waits_height": number(data, "/point/waiting_height"),
         "archive": count("archive"), "tip": count("tip"),
         "hash": Some(field(data, "/hash")).filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())),
@@ -227,6 +228,7 @@ mod tests {
         let outside = state(json!({ "receive_from": "points.example.org:3000", "receive_phase": "asking" }));
         assert_eq!((&outside["from"], &outside["news"]), (&json!("points.example.org:3000"), &json!("asking")));
         assert_eq!(state(json!({ "receive_from": "/home/me", "receive_phase": "asking" }))["news"], Value::Null);
+        assert_eq!((&outside["listed"], &state(json!({ "receive_listed": false }))["listed"]), (&Value::Null, &json!(false)));
         let tor = state(json!({ "tor": true, "lan_address": "192.168.1.5:3000" }));
         assert_eq!((&tor["can_share"], &tor["can_receive"]), (&json!(false), &json!(true)));
         assert_eq!(ask("point.share", json!({ "answer": { "main": true } })), Err("unavailable"));

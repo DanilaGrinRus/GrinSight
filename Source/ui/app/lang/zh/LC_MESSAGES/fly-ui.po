@@ -13444,3 +13444,12 @@ msgstr "想添加您。您已有同名联系人，而这可能是另一个人：
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "还有人使用“{}”这个名字。您的标记是 {}：请告诉对方，或发送链接。"
+
+msgid "Get fresh points from nodes of the network"
+msgstr "从网络节点获取最新的点"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "通过 Tor 询问，它们看不到您的 IP 地址。每个点都由钱包自行验证。"
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "与任何 Grin 节点一样，它们能看到您的 IP 地址。每个点都由钱包自行验证。"

@@ -226,3 +226,55 @@ fn a_wallet_finds_nodes_soon_after_a_neighbour_let_them_go() -> Result<(), Strin
     assert!(told, "the reason was not told");
     Ok(())
 }
+
+/// A new wallet that nobody has set up takes a newer point from a node named in
+/// the program, and asks nobody once that is switched off, also after a restart.
+#[test]
+#[ignore = "talks to public Mainnet nodes; needs GRINSIGHT_TRIAL_SOURCES"]
+fn a_newer_point_comes_by_itself_from_the_named_nodes() -> Result<(), String> {
+    use fly_paycore_chain_port::ChainFeed;
+    std::env::var("GRINSIGHT_TRIAL_SOURCES").map_err(|_| "GRINSIGHT_TRIAL_SOURCES names the sources, one in a line")?;
+    let built_in = base_point::BasePoint::open(super::point::BUILT_IN.ok_or("no point is built in")?).map_err(|e| e.to_string())?.height();
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let run = |limit: Duration, off: bool, done: &dyn Fn(&Value) -> bool| -> Result<Value, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let sending = crate::Sending { tor_off: true, ..Default::default() };
+        let (view, events, thread) = crate::start(Net::Main, Net::Main.genesis_hash(), dir.path().to_owned(), Vec::new(), sending, stop.clone())?;
+        let mut feed = Feed::new(view.clone(), events);
+        let (began, mut told) = (Instant::now(), None::<Instant>);
+        let outcome = loop {
+            std::thread::sleep(Duration::from_millis(500));
+            if let Some(why) = view.lock().unwrap_or_else(|p| p.into_inner()).failed.clone() {
+                break Err(why);
+            }
+            let mut ask = |request: &str| -> Value {
+                feed.checkpoint_control(request).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+            };
+            let panel = ask(r#"{"action":"gszkr"}"#);
+            if told.is_none_or(|at| at.elapsed() > Duration::from_secs(20)) {
+                told = Some(Instant::now());
+                println!("{:>5} s point={} tip={} listed={} own={} received={}", began.elapsed().as_secs(),
+                    panel["height"], panel["tip"], panel["receive_listed"], panel["receive_from"], panel["received"]);
+            }
+            if done(&panel) {
+                println!("{:>5} s done: point={} tip={} received={}", began.elapsed().as_secs(), panel["height"], panel["tip"], panel["received"]);
+                break Ok(if off { ask(r#"{"action":"gszkr","receive_listed":false}"#) } else { panel });
+            }
+            if began.elapsed() > limit {
+                break Err(format!("not in {limit:?}: {panel}"));
+            }
+        };
+        stop.store(true, Ordering::Relaxed);
+        drop(feed);
+        thread.join().map_err(|_| "the node panicked")?;
+        outcome
+    };
+    let newer = |panel: &Value| panel["height"].as_u64().is_some_and(|height| height > built_in);
+    let off = run(Duration::from_secs(2400), true, &newer)?;
+    assert_eq!(off["receive_listed"], false);
+    assert!(off["received"].as_u64().is_some_and(|bytes| bytes > 0));
+    let began = Instant::now();
+    let after = run(Duration::from_secs(1200), false, &|panel| newer(panel) && began.elapsed() > Duration::from_secs(90))?;
+    assert_eq!((&after["receive_listed"], &after["received"]), (&Value::Bool(false), &serde_json::json!(0)));
+    Ok(())
+}

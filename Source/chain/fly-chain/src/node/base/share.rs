@@ -1,7 +1,7 @@
-//! The node's side of the exchange, on Mainnet only: asking the one source the
-//! owner named, on any device and over the chosen route, and giving out the
-//! point in force, on a computer and the direct route only.
-//! Nothing is asked and nothing is given out until the owner says so.
+//! The node's side of the exchange, on Mainnet only: asking the source the
+//! owner named and those named in the program (ADR-099), on any device and over
+//! the chosen route, and giving out the point in force, on a computer and the
+//! direct route only. Nothing is given out until the owner says so.
 use super::{
     exchange::{Client, News, Served, Server, Source},
     NotTaken,
@@ -21,6 +21,8 @@ use std::{
 };
 
 const SETTING: &str = "point-source-v1.txt";
+/// There is such a file: those named in the program are not asked.
+const LIST_OFF: &str = "points-listed-off-v1.txt";
 /// The page of the owner has to ask again within this time.
 const LEASE: Duration = Duration::from_secs(10);
 
@@ -43,6 +45,9 @@ enum Mode {
 
 pub(in crate::node) struct Exchange {
     client: Client,
+    /// Named in the program; empty on another network.
+    listed: Vec<Source>,
+    list_on: bool,
     server: Option<(Server, Mode)>,
     /// SHA-256 of the file now given out.
     given: Option<[u8; 32]>,
@@ -66,6 +71,21 @@ fn save(root: &Path, source: Option<&Source>) -> io::Result<()> {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         },
+    }
+}
+
+/// What cannot be looked at counts as switched off.
+fn list_on(root: &Path) -> bool {
+    matches!(fs::symlink_metadata(root.join(LIST_OFF)), Err(error) if error.kind() == io::ErrorKind::NotFound)
+}
+
+fn save_list(root: &Path, on: bool) -> io::Result<()> {
+    if !on {
+        return store(root, LIST_OFF, b"off", true);
+    }
+    match fs::remove_file(root.join(LIST_OFF)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -97,7 +117,11 @@ impl Exchange {
     pub(in crate::node) fn open(root: &Path, allowed: bool) -> Self {
         let mut client = Client::default();
         client.set(saved(root).filter(|_| allowed));
-        Self { client, server: None, given: None, looked: None, sent: 0, phase: "idle" }
+        let (listed, list_on) = (if allowed { Source::listed() } else { Vec::new() }, list_on(root));
+        if list_on {
+            client.set_list(listed.clone());
+        }
+        Self { client, listed, list_on, server: None, given: None, looked: None, sent: 0, phase: "idle" }
     }
 
     fn close(&mut self) {
@@ -130,7 +154,9 @@ impl Node {
     pub(in crate::node) fn tend_exchange(&mut self, now: Instant) {
         let force = self.active_boundary().map(|point| point.header().total_difficulty().to_num());
         let held = self.gpu_point.digests();
-        if let News::File(offer, file) = self.exchange.client.tick(&self.route, now, force, held) {
+        let point = self.active_boundary().map(|point| point.header().height);
+        let tip = self.tip_state_current().then(|| self.chain.tip().height);
+        if let News::File(offer, file) = self.exchange.client.tick(&self.route, now, force, held, tip, point) {
             let described = Some((offer.height, offer.hash, offer.work));
             let result = self.gpu_point.offer(&file, described, &self.chain, network_unix());
             if let Err(NotTaken::Storage(error)) = &result {
@@ -193,6 +219,16 @@ impl Node {
             };
             save(&self.profile_root, source.as_ref()).map_err(|_| "storage")?;
             self.exchange.client.set(source);
+        }
+        if let Some(on) = data.get("receive_listed") {
+            let on = on.as_bool().ok_or("configuration")?;
+            if self.exchange.listed.is_empty() {
+                return Err("configuration");
+            }
+            // what is under way ends first, whatever the disk says
+            self.exchange.list_on = on;
+            self.exchange.client.set_list(if on { self.exchange.listed.clone() } else { Vec::new() });
+            save_list(&self.profile_root, on).map_err(|_| "storage")?;
         }
         if let Some(address) = data.get("keep_lan").and_then(Value::as_str) {
             if let Some((server, Mode::Lan(lease))) = &mut self.exchange.server {
@@ -261,6 +297,8 @@ impl Node {
             "can_receive": self.chain.net() == Net::Main,
             "receive_from": sharing.client.source().map(Source::text),
             "receive_phase": sharing.client.phase,
+            // null: the program names nobody, there is nothing to switch
+            "receive_listed": (!sharing.listed.is_empty()).then_some(sharing.list_on),
             "point": self.gpu_point.report(&self.chain, network_unix()),
             "archive": self.kernel_status().archive_height,
             "tip": self.chain.tip().height,
@@ -294,6 +332,23 @@ mod tests {
         }
         save(root.path(), None)?;
         assert!(!root.path().join(SETTING).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn the_list_is_asked_until_it_is_switched_off_and_that_is_kept() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        assert!(list_on(root.path()) && Exchange::open(root.path(), true).list_on, "on without any setting");
+        save_list(root.path(), true)?;
+        save_list(root.path(), false)?;
+        assert!(!list_on(root.path()) && !Exchange::open(root.path(), true).list_on);
+        // the owner's own source is another setting
+        assert_eq!(saved(root.path()), None);
+        fs::write(root.path().join(LIST_OFF), b"")?;
+        assert!(!list_on(root.path()));
+        save_list(root.path(), true)?;
+        assert!(list_on(root.path()));
+        assert!(Exchange::open(root.path(), false).listed.is_empty(), "another network has no list");
         Ok(())
     }
 

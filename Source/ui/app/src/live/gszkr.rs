@@ -173,6 +173,10 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_point(point.into());
     ui.set_point_tone(tone);
     ui.set_can_receive(flag("main") && flag("can_receive"));
+    // a worker of an earlier version, or a program that names nobody, says nothing
+    let listed = data.get("receive_listed").and_then(Value::as_bool);
+    ui.set_listed(listed.is_some());
+    ui.set_listed_on(listed == Some(true));
     ui.set_receive_from(code("receive_from").into());
     let receiving = !code("receive_from").is_empty();
     let (news, tone) = if receiving { point_words(code("receive_phase"), if matches!(code("receive_phase"), "waiting_headers" | "below_start") {
@@ -224,7 +228,7 @@ fn request(app: &App, query: Value) {
         return;
     }
     let ui = app.global::<Gszkr>();
-    let change = query.get("mode").is_some() || query.get("receive_from").is_some();
+    let change = ["mode", "receive_from", "receive_listed"].iter().any(|key| query.get(key).is_some());
     let stop = query.get("mode").and_then(Value::as_str) == Some("local");
     if ui.get_stopping() || (ui.get_changing() && !stop) {
         return;
@@ -348,6 +352,14 @@ pub(super) fn wire(app: &App) {
             return ui.set_error(phase("point_source").0.into());
         }
         request(&app, json!({"action":"gszkr","receive_from":from}));
+    });
+    let weak = app.as_weak();
+    ui.on_receive_listed(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<Gszkr>();
+        if ui.get_available() && ui.get_main() && ui.get_listed() {
+            request(&app, json!({"action":"gszkr","receive_listed":on}));
+        }
     });
     let weak = app.as_weak();
     ui.on_configure(move |mode, listen| {

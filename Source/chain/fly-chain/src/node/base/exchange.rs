@@ -6,6 +6,7 @@
 //!
 //! The description proves nothing. It only lets the wallet refuse or skip a
 //! file before reading it, and must later agree with the verified receipt.
+use super::{source_text, NotTaken};
 use crate::net::Route;
 use base_point::IMAGE;
 use sha2::{Digest, Sha256};
@@ -106,22 +107,24 @@ impl Offer {
     }
 }
 
-/// The one source the owner named: an address of this device, of the home
-/// network or of the internet, or a public name. Port 1024 or higher. Where a
-/// point came from proves nothing, so any source is as good as another.
+/// Who is asked for points: an address or a public name, see `source_text`.
+/// Where a point came from proves nothing, so any source is as good as another.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Source(String);
 
 impl Source {
     pub(super) fn read(text: &str) -> Option<Self> {
-        let text = text.to_ascii_lowercase();
-        let fits = match text.parse::<SocketAddr>() {
-            Ok(addr) => one_address(addr) && addr.to_string() == text,
-            Err(_) => text.rsplit_once(':').is_some_and(|(name, port)| {
-                public_name(name) && port.parse::<u16>().is_ok_and(|number| number >= 1024 && number.to_string() == port)
-            }),
-        };
-        fits.then_some(Self(text))
+        source_text::source(text).map(Self)
+    }
+
+    /// Those named in the program. `build.rs` has refused a wrong list already.
+    pub(super) fn listed() -> Vec<Self> {
+        // the live trial names its own; no built program reads this
+        #[cfg(test)]
+        if let Ok(trial) = std::env::var("GRINSIGHT_TRIAL_SOURCES") {
+            return source_text::listed(&trial).expect("the sources of the trial").into_iter().map(Self).collect();
+        }
+        source_text::listed(include_str!("../../../point/sources.txt")).unwrap_or_default().into_iter().map(Self).collect()
     }
 
     pub(super) fn text(&self) -> &str {
@@ -154,25 +157,6 @@ impl Source {
         }
         Err(failed)
     }
-}
-
-fn one_address(addr: SocketAddr) -> bool {
-    let ip = addr.ip();
-    addr.port() >= 1024 && ip == ip.to_canonical() && !ip.is_unspecified() && !ip.is_multicast()
-        && match addr {
-            SocketAddr::V4(v4) => !v4.ip().is_broadcast(),
-            SocketAddr::V6(v6) => v6.scope_id() == 0,
-        }
-}
-
-fn public_name(name: &str) -> bool {
-    let label = |part: &str| {
-        (1..=63).contains(&part.len()) && !part.starts_with('-') && !part.ends_with('-')
-            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    };
-    let last = name.rsplit('.').next().unwrap_or_default();
-    name.len() <= 253 && name.contains('.') && name.split('.').all(label)
-        && last != "onion" && last.bytes().any(|byte| byte.is_ascii_alphabetic())
 }
 
 fn left(until: Instant, stop: &AtomicBool) -> io::Result<Duration> {
@@ -318,111 +302,242 @@ const CHAIN_VERDICT: Duration = Duration::from_secs(3600);
 /// A source that only sends what is refused is asked ever more seldom.
 const LONGEST: Duration = Duration::from_secs(24 * 3600);
 
-/// Asks the named source from time to time. Without one it does nothing.
-#[derive(Default)]
-pub(super) struct Client {
-    source: Option<Source>,
-    job: Option<(Receiver<Result<Received, Fault>>, Arc<AtomicBool>)>,
+/// A round of the list: so many requests, one after another.
+const AT_ONCE: usize = 3;
+const ROUND: Duration = Duration::from_secs(6 * 3600);
+const SPREAD: u64 = 3600;
+/// A point younger than a day of blocks needs no newer one.
+const DAY: u64 = 1440;
+
+/// One source and what is known of it. The faults of one are not those of another.
+struct Asked {
+    source: Source,
+    /// Named in the program and not by the owner.
+    listed: bool,
     next: Option<Instant>,
     broken: usize,
     /// Refusals in a row.
     wrong: u32,
-    /// With the time of the verdict.
-    refused: Vec<([u8; 32], &'static str, Instant)>,
     /// The file last refused for the chain the wallet stood on.
     waiting: Option<[u8; 32]>,
-    received: Arc<AtomicU64>,
-    pub(super) phase: &'static str,
 }
 
-impl Client {
-    /// Another source, or none, ends what is under way at once.
-    pub(super) fn set(&mut self, source: Option<Source>) {
-        if self.source == source {
-            return;
-        }
-        self.cancel();
-        self.phase = if source.is_some() { "asking" } else { "" };
-        self.source = source;
-        self.next = None;
-        self.broken = 0;
-        self.wrong = 0;
-    }
-
-    pub(super) fn source(&self) -> Option<&Source> {
-        self.source.as_ref()
-    }
-
-    pub(super) fn received(&self) -> u64 {
-        self.received.load(Ordering::Relaxed)
-    }
-
-    fn cancel(&mut self) {
-        if let Some((_, stop)) = self.job.take() {
-            stop.store(true, Ordering::Relaxed);
-        }
-    }
-
-    fn refusal(&mut self, now: Instant) {
-        let wait = HOUR_PART.saturating_mul(1 << self.wrong.min(8)).min(LONGEST);
-        self.wrong = self.wrong.saturating_add(1);
-        self.pause(now, wait);
+impl Asked {
+    fn new(source: Source, listed: bool) -> Self {
+        Self { source, listed, next: None, broken: 0, wrong: 0, waiting: None }
     }
 
     fn pause(&mut self, now: Instant, wait: Duration) {
         self.next = now.checked_add(wait);
     }
 
-    /// `work` of the point in force, `held` the files that are here already.
-    pub(super) fn tick(&mut self, route: &Route, now: Instant, work: Option<u64>, held: Vec<[u8; 32]>) -> News {
-        let Some(source) = self.source.clone() else { return News::Nothing };
-        if let Some((inbox, _)) = &self.job {
-            let result = match inbox.try_recv() {
+    fn refusal(&mut self, now: Instant) {
+        let first = if self.listed { ROUND } else { HOUR_PART };
+        let wait = first.saturating_mul(1 << self.wrong.min(8)).min(LONGEST);
+        self.wrong = self.wrong.saturating_add(1);
+        self.pause(now, wait);
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        self.next.is_none_or(|next| now >= next)
+    }
+}
+
+struct Job {
+    from: Source,
+    listed: bool,
+    inbox: Receiver<Result<Received, Fault>>,
+    stop: Arc<AtomicBool>,
+}
+
+/// Asks for points from time to time: the source the owner named, and then
+/// those named in the program. Without either it does nothing.
+#[derive(Default)]
+pub(super) struct Client {
+    own: Option<Asked>,
+    list: Vec<Asked>,
+    job: Option<Job>,
+    /// Whose file is being verified.
+    judging: Option<(Source, bool)>,
+    /// Those still to be asked in this round of the list.
+    left: Vec<Source>,
+    /// Those that did not answer in it. A circuit of Tor fails often enough, so
+    /// they are asked again while the round has requests to spare.
+    silent: Vec<Source>,
+    /// Requests of this round.
+    requests: usize,
+    /// When the next round may begin.
+    round: Option<Instant>,
+    /// With the time of the verdict. Only what is wrong with the file itself.
+    refused: Vec<([u8; 32], &'static str, Instant)>,
+    received: Arc<AtomicU64>,
+    /// What came of asking the owner's source; nothing is told of the list.
+    pub(super) phase: &'static str,
+}
+
+fn random(below: u64) -> u64 {
+    let mut bytes = [0; 8];
+    let _ = getrandom::getrandom(&mut bytes);
+    u64::from_le_bytes(bytes).checked_rem(below).unwrap_or_default()
+}
+
+impl Client {
+    /// Another source, or none, ends what was asked of the former at once.
+    pub(super) fn set(&mut self, source: Option<Source>) {
+        if self.source() == source.as_ref() {
+            return;
+        }
+        self.cancel(false);
+        self.phase = if source.is_some() { "asking" } else { "" };
+        self.own = source.map(|source| Asked::new(source, false));
+    }
+
+    pub(super) fn source(&self) -> Option<&Source> {
+        self.own.as_ref().map(|own| &own.source)
+    }
+
+    /// The list of the program, or nobody of it: then a request ends at once.
+    pub(super) fn set_list(&mut self, list: Vec<Source>) {
+        if self.list.iter().map(|one| &one.source).eq(&list) {
+            return;
+        }
+        self.cancel(true);
+        self.left.clear();
+        self.silent.clear();
+        self.round = None;
+        self.list = list.into_iter().map(|source| Asked::new(source, true)).collect();
+    }
+
+    pub(super) fn received(&self) -> u64 {
+        self.received.load(Ordering::Relaxed)
+    }
+
+    fn cancel(&mut self, listed: bool) {
+        if let Some(job) = self.job.take_if(|job| job.listed == listed) {
+            job.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn asked(&mut self, source: &Source, listed: bool) -> Option<&mut Asked> {
+        if listed {
+            self.list.iter_mut().find(|one| one.source == *source)
+        } else {
+            self.own.as_mut().filter(|own| own.source == *source)
+        }
+    }
+
+    /// `point` is the height of the one in force, `tip` that of a wallet that
+    /// stands at the tip of the network.
+    fn next_listed(&mut self, now: Instant, tip: Option<u64>, point: Option<u64>) -> Option<Source> {
+        let tip = tip?;
+        if point.is_some_and(|point| tip.saturating_sub(point) < DAY) {
+            self.left.clear();
+            self.silent.clear();
+            return None;
+        }
+        if self.left.is_empty() && self.requests < AT_ONCE {
+            let ready = |source: &Source| self.list.iter().any(|one| one.source == *source && one.due(now));
+            if let Some(at) = self.silent.iter().position(ready) {
+                self.left.push(self.silent.remove(at));
+            }
+        }
+        if self.left.is_empty() {
+            if self.list.is_empty() || self.round.is_some_and(|round| now < round) {
+                return None;
+            }
+            self.round = now.checked_add(ROUND).and_then(|at| at.checked_add(Duration::from_secs(random(SPREAD))));
+            self.requests = 0;
+            self.silent.clear();
+            let own = self.source().cloned();
+            let mut able: Vec<Source> = self.list.iter().filter(|one| one.due(now) && Some(&one.source) != own.as_ref())
+                .map(|one| one.source.clone()).collect();
+            while self.left.len() < AT_ONCE && !able.is_empty() {
+                let at = usize::try_from(random(able.len() as u64)).unwrap_or_default();
+                self.left.push(able.swap_remove(at));
+            }
+        }
+        self.requests = self.requests.saturating_add(1);
+        self.left.pop()
+    }
+
+    /// What came of a request.
+    fn heard(&mut self, from: &Source, listed: bool, result: Result<Received, Fault>, now: Instant, work: Option<u64>) -> News {
+        let refused = |digest: [u8; 32], list: &[([u8; 32], &'static str, Instant)]| list.iter().find(|(had, ..)| *had == digest).map(|(_, why, _)| *why);
+        let before = match &result {
+            Ok(Received::Skipped(offer)) => refused(offer.sha256, &self.refused),
+            _ => None,
+        };
+        let Some(asked) = self.asked(from, listed) else { return News::Nothing };
+        let mut news = News::Nothing;
+        let phase = match result {
+            Ok(Received::File(offer, file)) => {
+                asked.broken = 0;
+                asked.pause(now, HOUR_PART);
+                news = News::File(offer, file);
+                "checking"
+            }
+            Ok(Received::Skipped(offer)) => {
+                asked.broken = 0;
+                asked.pause(now, HOUR_PART);
+                match before {
+                    Some(why) => why,
+                    None if work.is_none_or(|had| offer.work > had) => "held",
+                    None => "nothing_new",
+                }
+            }
+            Err(Fault::Refused(why)) => {
+                fly_debug_log::dlog!(Chain, Info, "a source of points answered wrongly: {why}");
+                asked.broken = 0;
+                asked.refusal(now);
+                "refused"
+            }
+            Err(Fault::Broken(why)) => {
+                fly_debug_log::dlog!(Chain, Info, "no answer from a source of points: {}", why.kind());
+                let wait = RETRY.get(asked.broken).copied().unwrap_or(HOUR_PART);
+                asked.broken = asked.broken.saturating_add(1);
+                asked.pause(now, wait);
+                "broken"
+            }
+        };
+        if !listed {
+            self.phase = phase;
+        } else if phase == "broken" {
+            self.silent.push(from.clone());
+        }
+        if matches!(news, News::File(..)) {
+            self.judging = Some((from.clone(), listed));
+        }
+        news
+    }
+
+    /// `work` and `point` are of the point in force, `held` the files that are
+    /// here already, `tip` as in [`Self::next_listed`].
+    pub(super) fn tick(&mut self, route: &Route, now: Instant, work: Option<u64>, held: Vec<[u8; 32]>, tip: Option<u64>, point: Option<u64>) -> News {
+        if let Some(job) = &self.job {
+            let result = match job.inbox.try_recv() {
                 Err(TryRecvError::Empty) => return News::Nothing,
                 Err(TryRecvError::Disconnected) => Err(io::Error::from(io::ErrorKind::Interrupted).into()),
                 Ok(result) => result,
             };
+            let (from, listed) = (job.from.clone(), job.listed);
             self.job = None;
-            match result {
-                Ok(Received::File(offer, file)) => {
-                    self.broken = 0;
-                    self.phase = "checking";
-                    self.pause(now, HOUR_PART);
-                    return News::File(offer, file);
-                }
-                Ok(Received::Skipped(offer)) => {
-                    self.broken = 0;
-                    let before = self.refused.iter().find(|(digest, ..)| *digest == offer.sha256);
-                    self.phase = match before {
-                        Some((_, why, _)) => why,
-                        None if work.is_none_or(|had| offer.work > had) => "held",
-                        None => "nothing_new",
-                    };
-                    self.pause(now, HOUR_PART);
-                }
-                Err(Fault::Refused(why)) => {
-                    fly_debug_log::dlog!(Chain, Info, "the source of points answered wrongly: {why}");
-                    self.broken = 0;
-                    self.phase = "refused";
-                    self.refusal(now);
-                }
-                Err(Fault::Broken(why)) => {
-                    fly_debug_log::dlog!(Chain, Info, "no answer from the source of points: {}", why.kind());
-                    let wait = RETRY.get(self.broken).copied().unwrap_or(HOUR_PART);
-                    self.broken = self.broken.saturating_add(1);
-                    self.phase = "broken";
-                    self.pause(now, wait);
-                }
-            }
-            return News::Nothing;
+            return self.heard(&from, listed, result, now, work);
         }
-        if source.out_of_reach(route) {
+        let home = self.own.as_ref().is_some_and(|own| own.source.out_of_reach(route));
+        if home {
             self.phase = "home_over_tor";
+        }
+        if route.peer_wait().is_some() {
             return News::Nothing;
         }
-        if self.next.is_some_and(|next| now < next) || route.peer_wait().is_some() {
-            return News::Nothing;
-        }
+        let own = self.own.as_ref().filter(|own| !home && own.due(now)).map(|own| own.source.clone());
+        let (source, listed) = match own {
+            Some(own) => (own, false),
+            None => match self.next_listed(now, tip, point) {
+                Some(source) => (source, true),
+                None => return News::Nothing,
+            },
+        };
         self.refused.retain(|(_, why, at)| !OF_THE_CHAIN.contains(why) || now.saturating_duration_since(*at) < CHAIN_VERDICT);
         let refused = self.refused.clone();
         let wanted = move |offer: &Offer| {
@@ -430,44 +545,53 @@ impl Client {
         };
         let (send, inbox) = mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
-        let (halt, received, route) = (stop.clone(), self.received.clone(), route.clone());
+        let (halt, received, route, from) = (stop.clone(), self.received.clone(), route.clone(), source.clone());
         let started = thread::Builder::new().name("point-fetch".into()).spawn(move || {
-            let _ = send.send(fetch(&source, &route, wanted, if route.is_tor() { OVER_TOR } else { LIMITS }, &received, &halt));
+            let _ = send.send(fetch(&from, &route, wanted, if route.is_tor() { OVER_TOR } else { LIMITS }, &received, &halt));
         });
         if started.is_ok() {
-            self.phase = "asking";
-            self.job = Some((inbox, stop));
-        } else {
-            self.pause(now, HOUR_PART);
+            if !listed {
+                self.phase = "asking";
+            }
+            self.job = Some(Job { from: source, listed, inbox, stop });
+        } else if let Some(asked) = self.asked(&source, listed) {
+            asked.pause(now, HOUR_PART);
         }
         News::Nothing
     }
 
     /// The verdict on a file, and whether it is final: such a file is not read
-    /// a second time.
+    /// a second time. A description that differs from the receipt is a fault of
+    /// its source alone: the file is good, and another one may bring it.
     pub(super) fn judged(&mut self, sha256: [u8; 32], verdict: &'static str, refused: bool, now: Instant) {
-        self.phase = verdict;
-        if !refused {
-            self.wrong = 0;
-            return;
+        let Some((from, listed)) = self.judging.take() else { return };
+        if !listed {
+            self.phase = verdict;
         }
-        // The same good file, looked at again after a while, is no new fault
-        // of its source.
-        if OF_THE_CHAIN.contains(&verdict) && self.waiting.replace(sha256) == Some(sha256) {
-            self.pause(now, HOUR_PART);
-        } else {
-            self.refusal(now);
+        if let Some(asked) = self.asked(&from, listed) {
+            if !refused {
+                asked.wrong = 0;
+            } else if OF_THE_CHAIN.contains(&verdict) && asked.waiting.replace(sha256) == Some(sha256) {
+                // The same good file, looked at again after a while, is no new
+                // fault of its source.
+                asked.pause(now, HOUR_PART);
+            } else {
+                asked.refusal(now);
+            }
         }
-        self.refused.push((sha256, verdict, now));
-        if self.refused.len() > REFUSED {
-            self.refused.remove(0);
+        if refused && verdict != NotTaken::Described.name() {
+            self.refused.push((sha256, verdict, now));
+            if self.refused.len() > REFUSED {
+                self.refused.remove(0);
+            }
         }
     }
 }
 
 impl Drop for Client {
     fn drop(&mut self) {
-        self.cancel();
+        self.cancel(false);
+        self.cancel(true);
     }
 }
 

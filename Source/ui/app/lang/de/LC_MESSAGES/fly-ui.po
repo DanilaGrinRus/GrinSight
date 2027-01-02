@@ -13444,3 +13444,12 @@ msgstr "möchte Sie hinzufügen. Sie haben schon einen Kontakt mit diesem Namen,
 
 msgid "Somebody else goes by “{}” too. Yours is {}: tell your person, or send them a link."
 msgstr "Den Namen „{}“ trägt noch jemand. Ihrer ist {}: Nennen Sie das Ihrer Person oder schicken Sie einen Link."
+
+msgid "Get fresh points from nodes of the network"
+msgstr "Frische Punkte von Knoten des Netzes holen"
+
+msgid "They are asked over Tor and do not see your IP address. The wallet checks every point itself."
+msgstr "Sie werden über Tor gefragt und sehen Ihre IP-Adresse nicht. Die Wallet prüft jeden Punkt selbst."
+
+msgid "They see your IP address, as any Grin node does. The wallet checks every point itself."
+msgstr "Sie sehen Ihre IP-Adresse wie jeder Grin-Knoten. Die Wallet prüft jeden Punkt selbst."

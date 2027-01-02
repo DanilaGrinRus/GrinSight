@@ -6,6 +6,7 @@
 //! header chain the wallet has checked itself, and that chain never begins at
 //! a point. So a crash cannot leave half a choice, and after a switch to
 //! another branch the point below the fork is in force again by itself.
+use crate::bulk_peers;
 use crate::files::{exists, read_whole, store};
 use base_point::{BasePoint, Refused, MAX_FILE};
 use fly_chain_headers::chain::{redirected, HeaderChain};
@@ -19,6 +20,7 @@ use std::{
 
 mod boundary;
 mod exchange;
+mod source_text;
 mod import;
 #[cfg(test)]
 mod live;

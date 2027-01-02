@@ -4552,6 +4552,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearrelays",
+ "fly-ui-part-pathline",
  "fly-ui-part-sheetheader",
  "slint",
 ]

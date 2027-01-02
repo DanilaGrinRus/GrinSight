@@ -1,5 +1,6 @@
 import { Divider, Btn, Muted } from "parts.slint";
 import { Theme } from "theme.slint";
+import { SwitchRow } from "setting-rows.slint";
 import { Field } from "flows.slint";
 
 // The chain worker owns the session and the listener. Never display its raw
@@ -19,6 +20,9 @@ export global Gszkr {
     in-out property <string> point;
     in-out property <int> point-tone;
     in-out property <bool> can-receive;
+    // the program names nodes to ask: there is something to switch
+    in-out property <bool> listed;
+    in-out property <bool> listed-on;
     in-out property <string> receive-from;
     in-out property <string> receive-note;
     in-out property <int> receive-tone;
@@ -33,6 +37,7 @@ export global Gszkr {
     callback refresh();
     callback configure(int, string);
     callback receive(string);
+    callback receive-listed(bool);
 }
 
 component Height inherits VerticalLayout {
@@ -163,6 +168,13 @@ export component GszkrPanel inherits VerticalLayout {
         if Gszkr.can-receive: VerticalLayout {
             spacing: 8px;
             Divider {}
+            if Gszkr.listed: SwitchRow {
+                title: @tr("Get fresh points from nodes of the network");
+                detail: Gszkr.tor ? @tr("They are asked over Tor and do not see your IP address. The wallet checks every point itself.")
+                    : @tr("They see your IP address, as any Grin node does. The wallet checks every point itself.");
+                on: Gszkr.listed-on; enabled: !Gszkr.changing && !Gszkr.stopping;
+                toggled(on) => { Gszkr.receive-listed(on); }
+            }
             if Gszkr.receive-from == "": Field {
                 label: @tr("Take new points from an address you choose");
                 hint: "IP:port"; plain: true; text <=> root.from;

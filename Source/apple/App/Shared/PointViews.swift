@@ -251,6 +251,11 @@ private struct SharePoints: View {
     }
 
     @ViewBuilder private func receiving(_ state: PointShare) -> some View {
+        if let listed = state.listed {
+            Toggle(L("Get fresh points from nodes of the network"), isOn: Binding(get: { listed }, set: { on in Task { await receive(listed: on) } }))
+            Hint(state.tor ? L("They are asked over Tor and do not see your IP address. The wallet checks every point itself.")
+                : L("They see your IP address, as any Grin node does. The wallet checks every point itself."))
+        }
         if let source = state.from {
             HStack {
                 Text(L("Source of points: {}", source))
@@ -295,6 +300,11 @@ private struct SharePoints: View {
             }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
+    }
+
+    private func receive(listed on: Bool) async {
+        error = ""
+        do { state = try await session.wallet.receivePoints(fromListed: on) } catch { self.error = Say.error(error) }
     }
 
     private func turn(_ sharing: Wallet.Sharing, failure: String? = nil) async {

@@ -452,14 +452,18 @@ impl Drop for HostChain {
 }
 
 // Lists of remote sources belong to versions 1 and 2 of the exchange, whose
-// points are no longer accepted. Version 3 has one source, named by the owner
-// (`receive_from`); the chain worker checks the address itself.
+// points are no longer accepted. Version 3 has one source named by the owner
+// (`receive_from`), whose address the chain worker checks itself, and those
+// named in the program, which are only switched on and off (`receive_listed`).
 fn gszkr_request_allowed(request: &serde_json::Value) -> bool {
     use serde_json::Value;
     if request.get("sources").is_some_and(|s| !s.as_array().is_some_and(Vec::is_empty)) {
         return false;
     }
     if request.get("receive_from").is_some_and(|from| !from.is_string() || request.get("mode").is_some()) {
+        return false;
+    }
+    if request.get("receive_listed").is_some_and(|on| !on.is_boolean() || request.get("mode").is_some()) {
         return false;
     }
     match request.get("mode") {
@@ -798,12 +802,15 @@ mod tests {
             json!({"action":"gszkr","mode":"lan"}),
             json!({"action":"gszkr","receive_from":"127.0.0.1:2456"}),
             json!({"action":"gszkr","receive_from":""}),
+            json!({"action":"gszkr","receive_listed":false}),
             json!({"action":"gszkr","mode":"share","sources":[],"listen":"127.0.0.1:2456"}),
         ] {
             assert!(gszkr_request_allowed(&request));
         }
         for request in [
             json!({"action":"gszkr","receive_from":7}),
+            json!({"action":"gszkr","receive_listed":"off"}),
+            json!({"action":"gszkr","receive_listed":true,"mode":"local"}),
             json!({"action":"gszkr","receive_from":"127.0.0.1:2456","mode":"local"}),
             json!({"action":"gszkr","mode":"receive","sources":[]}),
             json!({"action":"gszkr","mode":"receive","sources":["127.0.0.1:2456"]}),

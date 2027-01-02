@@ -7,6 +7,12 @@
 //! `point/old-coins.bin`, by which a restored wallet finds its coins quickly
 //! (ADR-094), is 24 MB: only optimised builds carry it. A release needs one of
 //! a block that is not below the start of the headers.
+#[path = "src/bulk_peers.rs"]
+#[allow(dead_code)]
+mod bulk_peers;
+#[path = "src/node/base/source_text.rs"]
+mod source_text;
+
 use sha2::{Digest, Sha256};
 use std::{fs, io, path::Path};
 
@@ -62,7 +68,19 @@ pub(crate) fn coins(dir: &Path, start: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Every line of `point/sources.txt` names a source the wallet may ask.
+pub(crate) fn sources(dir: &Path) -> Result<usize, String> {
+    let bytes = read(&dir.join("sources.txt"))?.ok_or("sources.txt is missing")?;
+    source_text::listed(std::str::from_utf8(&bytes).map_err(|_| "no text")?).map(|list| list.len())
+}
+
 fn main() {
+    if let Err(why) = sources(Path::new("point")) {
+        eprintln!("the sources of points: {why}");
+        std::process::exit(1);
+    }
+    println!("cargo:rerun-if-changed=src/bulk_peers.rs");
+    println!("cargo:rerun-if-changed=src/node/base/source_text.rs");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=point");
     println!("cargo:rerun-if-env-changed={RELEASE}");

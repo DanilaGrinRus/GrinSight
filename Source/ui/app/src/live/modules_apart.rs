@@ -743,6 +743,28 @@ mod tests {
                 assert!(ElementHandle::find_by_accessible_label(&app, ask).next().is_some(), "Tor: {tor}");
             }
             report.borrow_mut().0["tor"] = json!(false);
+            // the nodes named in the program: one switch, and none while nobody is named
+            let title = if ru { "Получать свежие точки от узлов сети" } else { "Get fresh points from nodes of the network" };
+            assert!(ElementHandle::find_by_accessible_label(&app, title).next().is_none());
+            let turned = Rc::new(Cell::new(None));
+            let turn = turned.clone();
+            ui.on_receive_listed(move |on| turn.set(Some(on)));
+            for on in [true, false] {
+                report.borrow_mut().0["receive_listed"] = json!(on);
+                ui.invoke_refresh();
+                frames(2);
+                let switch = ElementHandle::find_by_accessible_label(&app, title).next().ok_or("no switch")?;
+                assert_eq!(switch.accessible_checked(), Some(on));
+                switch.invoke_accessible_default_action();
+                assert_eq!(turned.take(), Some(!on));
+                if let (true, Some(dir)) = (on, std::env::var_os("GRINSIGHT_ACTIVITY_SHOT")) {
+                    let main = MADE.with_borrow(|made| made.last().cloned()).ok_or("main window")?;
+                    crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("gszkr-listed-{}-{lang}.bmp", if phone { 360 } else { 1280 })))?;
+                }
+            }
+            if let Some(fields) = report.borrow_mut().0.as_object_mut() { fields.remove("receive_listed"); }
+            ui.invoke_refresh();
+            frames(2);
             ui.invoke_refresh();
             frames(2);
             let share = if ru { "Раздавать точки" } else { "Share checkpoints" };
