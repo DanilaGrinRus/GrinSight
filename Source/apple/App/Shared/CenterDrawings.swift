@@ -13,9 +13,9 @@ struct CenterScene: View {
         ZStack(alignment: .top) {
             ForEach(Array(states.enumerated()), id: \.offset) { index, state in Branch(index: index, of: states.count).stroke(state.ink, lineWidth: 1.8) }
             // it is drawn in yellow alone; on a light ground the same lines are in the ink of the text
-            Platform.hood.renderingMode(palette.isLight ? .template : .original).resizable().scaledToFit().frame(height: 152).padding(.top, 8).foregroundStyle(Paint.text)
+            Platform.hood.renderingMode(palette.isLight ? .template : .original).resizable().scaledToFit().frame(height: 116).padding(.top, 4).foregroundStyle(Paint.text)
         }
-        .frame(height: 206)
+        .frame(height: 158)
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
     }
@@ -28,8 +28,8 @@ struct CenterScene: View {
             let side = CGFloat(index) - CGFloat(of - 1) / 2
             let end = box.minX + box.width * (CGFloat(index) * 2 + 1) / CGFloat(of * 2)
             var path = Path()
-            path.move(to: CGPoint(x: box.midX + side * 24, y: box.minY + 164))
-            path.addCurve(to: CGPoint(x: end, y: box.maxY), control1: CGPoint(x: box.midX + side * 30, y: box.minY + 188), control2: CGPoint(x: end, y: box.minY + 172))
+            path.move(to: CGPoint(x: box.midX + side * 24, y: box.minY + 124))
+            path.addCurve(to: CGPoint(x: end, y: box.maxY), control1: CGPoint(x: box.midX + side * 30, y: box.minY + 144), control2: CGPoint(x: end, y: box.minY + 130))
             return path
         }
     }

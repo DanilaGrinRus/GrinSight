@@ -1,6 +1,11 @@
 import GrinSightKit
 import SwiftUI
 
+private extension View {
+    /// A form as wide as the other pages. The ground is the one of the window, drawn once.
+    func centerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden).frame(maxWidth: 640).frame(maxWidth: .infinity) }
+}
+
 /// The pages of the network center. Four of them are its sections.
 enum CenterPage: String, CaseIterable, Identifiable {
     case overview, grin, routes, journal, nodes, chain, forks, geography, profile, tor, relays, delivery, quality, report
@@ -121,10 +126,10 @@ struct CenterView: View {
         VStack(spacing: 0) {
             head(page)
             switch page {
-            case .nodes: Form { Section { NodesView() } }.themedForm()
+            case .nodes: Form { Section { NodesView() } }.centerForm()
             case .profile: CenterProfile()
             case .tor: CenterTor()
-            case .relays: Form { Section { RelaysView() } }.themedForm()
+            case .relays: Form { Section { RelaysView() } }.centerForm()
             default:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) { inner(page) }
@@ -153,7 +158,7 @@ struct CenterView: View {
             Picker(L("Network center"), selection: Binding(get: { page.section }, set: { session.centerPage = $0 })) {
                 ForEach(CenterPage.sections) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden()
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
             if page != page.section {
                 Button { session.tor.byHand = false; session.centerPage = page.section } label: { Label(page.section.title, systemImage: "chevron.left") }
                     .buttonStyle(.plain).foregroundStyle(Paint.accent).accessibilityLabel(L("Back") + " · " + page.section.title)
@@ -162,7 +167,8 @@ struct CenterView: View {
             if !page.about.isEmpty { Hint(page.about) }
         }
         .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
-        .frame(maxWidth: 640, alignment: .leading)
+        // measured at no width a text is as high as it has words, and the page would grow out of the window
+        .frame(minWidth: 420, maxWidth: 640, alignment: .leading)
         .frame(maxWidth: .infinity)
     }
 
@@ -238,7 +244,7 @@ private struct CenterOverview: View {
         .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
         if center.tone == .trouble { CenterCells() }
-        TorCheckView()
+        if showsCheck { TorCheckView() }
         VStack(spacing: 0) {
             CenterScene(states: [center.grin, center.contacts, center.tor])
             HStack(alignment: .top, spacing: 4) {
@@ -261,6 +267,12 @@ private struct CenterOverview: View {
             }
         }
         if center.tone != .trouble { CenterCells() }
+    }
+
+    /// A search that goes on or came to nothing; one that found its way is said by the branch.
+    private var showsCheck: Bool {
+        if case .failed = session.tor.state { return true }
+        return session.tor.isRunning
     }
 
     private func branch(_ title: String, _ value: String, _ state: Center.State, _ act: @escaping @MainActor () -> Void) -> some View {
@@ -597,7 +609,7 @@ private struct CenterProfile: View {
             }
             if let connection = session.connection, !connection.isPending { Section(L("Each part by itself")) { RoutesView(connection: connection) } }
         }
-        .themedForm()
+        .centerForm()
     }
 
     @ViewBuilder private func question(_ route: Wallet.Route) -> some View {
@@ -643,7 +655,7 @@ private struct CenterTor: View {
                 } else { Hint(L("Not chosen yet")) }
             }
         }
-        .themedForm()
+        .centerForm()
     }
 }
 

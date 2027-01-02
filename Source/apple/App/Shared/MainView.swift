@@ -62,8 +62,9 @@ struct MainView: View {
             .safeAreaInset(edge: .bottom) { foot }
         } detail: {
             VStack(spacing: 0) {
-                if !session.note.isEmpty { noteLine }
-                NoticeBar()
+                // measured at no width a long line is as high as it has words, and pushes the page out of the window
+                if !session.note.isEmpty { noteLine.frame(minWidth: 420) }
+                NoticeBar().frame(minWidth: 420)
                 if session.connection?.isPending == true, session.connection?.asked == false {
                     ConnectionChoice()
                 } else {
@@ -72,6 +73,8 @@ struct MainView: View {
             }
             .background(Backdrop())
             .navigationTitle((session.page ?? .home).title)
+            // the ground of the window goes on under its title
+            .toolbarBackground(.hidden, for: .windowToolbar)
         }
         .sheet(item: $session.sheet) { SheetView(sheet: $0) }
         .sheet(item: $switching) { SwitchView(slot: $0) }
