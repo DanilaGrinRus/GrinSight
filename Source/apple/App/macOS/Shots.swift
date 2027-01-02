@@ -147,6 +147,10 @@ final class Shots {
         session.sheet = .send(Session.SendStart())
         await pause(1)
         await shot("money-question")
+        // the same window grows into the one that was asked for
+        _ = await session.unlockMoney(password: SecretBytes("a long password for pictures"))
+        await pause(2)
+        await shot("money-unlocked")
         session.sheet = nil
         await pause(1)
         await size(760, 520)

@@ -12,7 +12,7 @@ struct UnlockMoneyView: View {
     @State private var working = false
 
     var body: some View {
-        Panel(title: L("The money is locked"), short: closes) {
+        Panel(title: L("The money is locked"), short: true) {
             Text(L("Enter the password to pay or receive. Without use the money locks again in 5 minutes.")).fixedSize(horizontal: false, vertical: true)
             PasswordField(L("Wallet password"), text: $password) { Task { await unlock() } }
             WorkButton(L("Unlock the money")) { await unlock() }.disabled(password.isEmpty || working)
