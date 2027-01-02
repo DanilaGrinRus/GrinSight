@@ -202,7 +202,7 @@ fn what_was_copied_opens_by_one_press_and_the_made_text_is_copied() -> Result<()
     slint::platform::set_platform(Box::new(WithClipboard { window: window.clone(), held: held.clone() }))?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     crate::live::wire_commands(&app);
     app.set_page(1);
     app.show()?;

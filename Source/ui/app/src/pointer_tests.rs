@@ -139,8 +139,6 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.set_page(1);
     app.set_testnet(true);
     app.set_live(true);
-    // the tabs of Receive belong to the detailed view
-    app.global::<crate::ui::Settings>().set_detailed(true);
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
@@ -148,13 +146,11 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
-            for method in ["Ask for GRIN", "Payment text", "My address"] {
+            for (method, inside) in [("Ask for GRIN", "Make an invoice"), ("Payment text", "Read payment text")] {
                 click(&app, method)?;
-                assert_eq!(
-                    control(&app, method)?.accessible_checked(),
-                    Some(true),
-                    "{method}"
-                );
+                control(&app, inside)?;
+                click(&app, "My address")?;
+                control(&app, "Payment text")?;
             }
         }
         dismiss(&app, 0)?;
@@ -164,8 +160,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     }
     app.set_verified_chip("In sync".into());
     for (action, sheet) in [("Manage coins", 13), ("Find coins", 22)] {
-        click(&app, "In sync")?;
-        assert!(app.get_phone_status());
+        click(&app, "More")?;
         click(&app, "Details")?;
         assert_eq!(app.get_sheet(), 15);
         click(&app, action)?;
@@ -173,6 +168,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         dismiss(&app, 15)?;
         dismiss(&app, 0)?;
     }
+    click(&app, "Wallet")?;
     click(&app, "Payments")?;
     assert_eq!(app.get_sheet(), 21);
     tap(&app, by_id(&app, "OpsPage::history-close")?);
@@ -185,6 +181,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     }
     click(&app, "Settings")?;
     assert_eq!(app.get_sheet(), 16);
+    click(&app, "All settings")?;
     for category in [
         "Security",
         "Connection",
@@ -242,7 +239,7 @@ fn network_submenus_by_pointer() -> UiResult {
         app.set_live(true);
         app.show()?;
         window.set_size(PhysicalSize::new(width, height));
-        app.global::<crate::ui::Settings>().set_detailed(true);
+        app.global::<crate::ui::Settings>().set_rail_open(true);
         let center = app.global::<ConnectionCheck>();
         if phone {
             click(&app, "More")?;
@@ -447,7 +444,7 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.global::<crate::ui::Settings>().set_side_open(true);
     app.set_page(1);
     app.set_live(true);
@@ -487,9 +484,11 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     assert!(people.get_creating());
     click(&app, "Cancel")?;
     assert!(!groups.get_open());
-    // the same button folds them away; the money was in sight all the time
+    // the cell never folds them away, the handle does; the money was in sight all the time
     assert!(control(&app, "Send").is_ok());
     tap(&app, by_id(&app, "FlowRail::rail-people")?);
+    assert!(people.get_open());
+    tap(&app, by_id(&app, "Dashboard::side-handle")?);
     assert!(!people.get_open());
     tap(&app, by_id(&app, "WalletActions::settings-action")?);
     assert_eq!(app.get_sheet(), 16);

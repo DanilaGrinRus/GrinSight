@@ -9,7 +9,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     wire_more(&app);
     app.set_page(1);
     app.set_live(true);
@@ -27,9 +27,15 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
         ..Default::default()
     });
     app.set_chat_picked_at_start(0);
+    app.set_chat_index(0);
+    app.set_chat_name("Alice".into());
+    let key = slint::Model::row_data(&app.global::<crate::ui::ContactRoutes>().get_rows(), 0).ok_or("no row")?.key;
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1400, 1000));
     let paint = || crate::keys_tests::paint(&window);
+    paint();
+    app.set_chat_key(key);
+    paint();
     paint();
     let labels: Vec<String> = ElementHandle::find_by_accessible_label(&app, "Compare the check code")
         .map(|e| format!("{:?}", e.accessible_role())).collect();
@@ -43,7 +49,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
         paint();
     }
     // the narrow conversation of Прибор has it under ⋯
-    let more = ElementHandle::find_by_accessible_label(&app, "More").filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).last();
+    let more = ElementHandle::find_by_element_id(&app, "PeoplePage::chat-menu").next();
     seen.push(format!("more {}", more.is_some()));
     if let Some(more) = more {
         more.invoke_accessible_default_action();

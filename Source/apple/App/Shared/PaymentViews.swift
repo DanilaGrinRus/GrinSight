@@ -875,7 +875,7 @@ struct StepsView: View {
             ForEach(Array(way.steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: symbol(step.stand)).foregroundStyle(color(step.stand)).accessibilityLabel(stand(step.stand))
-                    Text(Say.step(step, detailed: session.detailed)).foregroundStyle(step.stand == .ahead ? Paint.muted : Paint.text)
+                    Text(Say.step(step)).foregroundStyle(step.stand == .ahead ? Paint.muted : Paint.text)
                         .fontWeight(step.stand == .yours ? .semibold : .regular)
                         .fixedSize(horizontal: false, vertical: true)
                 }

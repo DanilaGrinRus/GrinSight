@@ -592,7 +592,7 @@ export component SendSheet inherits Sheet {
     // Reserve touch targets for the percentage shortcuts, even with long translations.
     // The amount and "Send all" are enough for an ordinary payment. The rest
     // waits here, and stays open while outputs are being chosen by hand.
-    in-out property <bool> extra-open: Settings.detailed;
+    in-out property <bool> extra-open;
     private property <bool> extra: root.retrying || root.extra-open || root.choosing;
     private property <bool> tight-shares: root.width < 480px;
     if root.on2 && !root.retrying && root.tight-shares: Muted {

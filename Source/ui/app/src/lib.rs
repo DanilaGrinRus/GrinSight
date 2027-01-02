@@ -382,11 +382,11 @@ fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
-    "gather", "requisites", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
+    "gather", "problems", "tor_blocked", "tor_everything", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "compare-new", "notices", "anim",
-    "copy-checked", "copy-remind", "tor-looking", "view", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download", "system-notices",
+    "copy-checked", "copy-remind", "tor-looking", "rail", "side", "rate", "window", "torsearch", "idle-lock", "bridge_download", "system-notices",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -513,9 +513,8 @@ pub(crate) fn backup_setting_ok(line: &str) -> bool {
         })
 }
 
-/// The view stays out: up to 0.6.5 a copy with a line it does not know is refused whole.
 pub(crate) fn backup_settings(app: &App) -> Vec<String> {
-    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name) && *name != "view")
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
 }
 
@@ -545,12 +544,14 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("interface", "instrument" | "flow") => true,
             ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
             ("auto-finalize-contacts", word) => { settings.set_auto_finalize_contacts(word != "off"); true }
-            ("requisites", word) => { settings.set_requisites_collapsed(word == "collapsed"); true }
+            // the card of the contact was folded up to 0.6.9; nothing to set now
+            ("requisites", _) => true,
             ("received", count) => count.parse::<u64>().ok().filter(|n| (1..=1000).contains(n)).map(set_confirmations).is_some(),
             ("gather", word) => { set_gather(word == "on"); true }
             ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
             ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
-            ("view", word) => { settings.set_detailed(word == "detailed"); true }
+            // there were two views up to 0.6.9; nothing to set now
+            ("view", _) => true,
             ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
             ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
             _ => false,
@@ -591,7 +592,6 @@ fn ui_preferences(app: &App) -> UiPreferences {
         ("interface", "flow".into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
-        ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
@@ -606,7 +606,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("miner", if settings.get_miner_enabled() { "on" } else { "off" }.into());
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
-    values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
+    values.insert("rail", if settings.get_rail_open() { "on" } else { "off" }.into());
     if settings.get_side_open() { values.insert("side", "open".into()); }
     if settings.get_rate_btc() { values.insert("rate", "btc".into()); }
     #[cfg(not(target_os = "android"))]
@@ -667,9 +667,11 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
             }
         }
     }
-    // The view is always written: its absence means a file of an earlier version.
-    if let Some(view) = desired.get("view") {
-        latest.entry("view").or_insert_with(|| view.clone());
+    // The cells are always written: their absence means a file of an earlier version.
+    // The two sides come from one word of that version, so they are written together.
+    if let (Some(rail), false) = (desired.get("rail"), latest.contains_key("rail")) {
+        latest.insert("rail", rail.clone());
+        if let Some(side) = desired.get("side") { latest.insert("side", side.clone()); }
     }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
@@ -971,10 +973,13 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
-        // Versions up to 0.6.5 had one view and wrote no word of it. A file of
-        // this version has the word from its first save (`merge_ui_preferences`).
-        let mut lines = text.lines().map(str::trim);
-        app.global::<Settings>().set_view_news(lines.clone().any(|line| line.starts_with("lang=")) && !lines.any(|line| line.starts_with("view=")));
+        // Up to 0.6.9 a detailed view opened both sides at once; whoever had it keeps
+        // both open. A file of this version has the word from its first save (`merge_ui_preferences`).
+        let has = |word: &str| text.lines().any(|line| line.trim().starts_with(word));
+        if has("view=detailed") && !has("rail=") {
+            app.global::<Settings>().set_rail_open(true);
+            app.global::<Settings>().set_side_open(true);
+        }
         for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
@@ -1006,14 +1011,13 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                         app.global::<Settings>().set_miner_rig(rig.into());
                     }
                 }
-                "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "rail=on" => app.global::<Settings>().set_rail_open(true),
                 "side=open" => app.global::<Settings>().set_side_open(true),
                 "rate=btc" => app.global::<Settings>().set_rate_btc(true),
                 #[cfg(not(target_os = "android"))]
                 word if word.starts_with("window=") => {
                     if let Some(size) = side_window::kept_word(&word["window=".len()..]) { app.global::<Settings>().set_window_size(size.into()); }
                 }
-                "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
@@ -1026,8 +1030,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
-                "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
-                "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
                 word if word.starts_with("look=") => look_tint = saved_tint(&word["look=".len()..]),
                 word if word.starts_with("tint=") => tint = saved_tint(&word["tint=".len()..]),

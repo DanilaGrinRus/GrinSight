@@ -423,7 +423,6 @@ export component AddressLine inherits Rectangle {
     in property <int> per-row: 8;
     // the address can be shown as a QR code
     in property <bool> with-qr: false;
-    in property <bool> show-groups: true;
     in property <bool> compact-controls: false;
     property <bool> as-qr: false;
     property <bool> copied: false;
@@ -451,7 +450,7 @@ export component AddressLine inherits Rectangle {
                     overflow: elide;
                     wrap: no-wrap;
                 }
-                if !root.show-groups || (root.full == "" && root.groups.length <= 1): address-preview := Text {
+                if root.full == "" && root.groups.length <= 1: address-preview := Text {
                     text: root.groups.length > 3
                         ? root.groups[0] + root.groups[1] + "…" + root.groups[root.groups.length - 1]
                         : root.full != "" ? root.full : root.groups.length > 0 ? root.groups[0] : "—";
@@ -484,7 +483,7 @@ export component AddressLine inherits Rectangle {
                 }
             }
         }
-        if root.show-groups && (!root.compact-controls || root.full != "" || root.groups.length > 1): HorizontalLayout {
+        if !root.compact-controls || root.full != "" || root.groups.length > 1: HorizontalLayout {
             alignment: start;
             address-list := GridLayout {
                 spacing-horizontal: 5px;

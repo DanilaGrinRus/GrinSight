@@ -293,14 +293,14 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     let second_name = settings.get_card_name();
     assert_ne!(second_name, "Earlier");
     // What a transfer file brought waits for its own wallet, once
-    keep_for(first.clone(), vec!["card-name=Moved".into(), "requisites=collapsed".into(), "tor=off".into()]);
-    settings.set_requisites_collapsed(false);
+    keep_for(first.clone(), vec!["card-name=Moved".into(), "problems=collapsed".into(), "tor=off".into()]);
+    settings.set_problems_collapsed(false);
     open(&app, Some(&second), &b);
     assert_eq!(settings.get_card_name(), second_name);
-    assert!(!settings.get_requisites_collapsed());
+    assert!(!settings.get_problems_collapsed());
     open(&app, Some(&first), &receipt("test", "d"));
     assert_eq!(settings.get_card_name(), "Moved");
-    assert!(settings.get_requisites_collapsed());
+    assert!(settings.get_problems_collapsed());
     let kept = path(&first, &receipt("test", "d")).ok_or("restored settings path")?;
     assert_eq!(read_ui_preferences(&kept)?.get("card-name").map(String::as_str), Some("Moved"));
     settings.set_card_name("Changed".into());

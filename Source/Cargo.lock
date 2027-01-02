@@ -4391,7 +4391,6 @@ dependencies = [
  "fly-ui-part-centerrow",
  "fly-ui-part-centertab",
  "fly-ui-part-centertitle",
- "fly-ui-part-chatbox",
  "fly-ui-part-commandrow",
  "fly-ui-part-decisionlist",
  "fly-ui-part-fact",
@@ -4530,9 +4529,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearrelays",
- "fly-ui-part-chatbox",
  "fly-ui-part-sheetheader",
- "fly-ui-part-walletnamebutton",
  "slint",
 ]
 
@@ -4711,6 +4708,7 @@ dependencies = [
  "fly-ui-part-hivecell",
  "fly-ui-part-ordernotes",
  "fly-ui-part-sheetheader",
+ "fly-ui-part-walletnamebutton",
  "slint",
 ]
 

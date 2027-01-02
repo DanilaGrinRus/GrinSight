@@ -40,14 +40,6 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var session = session
         Form {
-            Section(L("Wallet view")) {
-                Picker(L("Wallet view"), selection: Binding(get: { session.detailed }, set: { session.save("view", $0 ? "detailed" : "simple") })) {
-                    Text(L("Simple")).tag(false)
-                    Text(L("Detailed")).tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                Hint(L("This changes only what the windows show. No setting is switched on or off."))
-            }
             Section(L("Colour")) { ThemePicker() }
             Section(L("Wallet")) {
                 HStack {
@@ -83,7 +75,7 @@ struct SettingsView: View {
                 if all, let tip = session.history.tip, session.history.hidden == 0 {
                     Button(L("Hide finished payments from the list")) { session.hideHistory(through: tip) }
                 }
-                if !session.detailed { Button(more ? L("Fewer settings") : L("More settings")) { more.toggle() } }
+                Button(more ? L("Fewer settings") : L("More settings")) { more.toggle() }
             }
             Section(L("Notices")) {
                 Toggle(L("Notices on"), isOn: Binding(get: { !session.muted }, set: { session.save("notices", $0 ? nil : "off") }))
@@ -133,7 +125,7 @@ struct SettingsView: View {
         }
     }
 
-    private var all: Bool { session.detailed || more }
+    private var all: Bool { more }
 
     private func receive(_ on: Bool) async {
         do {

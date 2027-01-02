@@ -274,9 +274,9 @@ mod tests {
         app.set_page(1);
         app.show()?;
         window.set_size(PhysicalSize::new(360, 2000));
-        settings.set_detailed(true);
+        settings.set_rail_open(true);
         app.set_sheet(16);
-        slint::platform::update_timers_and_animations();
+        crate::package01_tests::all_settings(&app)?;
         let button = |label: &str| {
             ElementHandle::find_by_accessible_label(&app, label)
                 .filter(|item| {

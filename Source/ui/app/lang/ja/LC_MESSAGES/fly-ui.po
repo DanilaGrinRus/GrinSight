@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja\n"
 
-msgid "With contacts"
-msgstr "連絡先との支払い"
-
 msgid "Payment details"
 msgstr "支払いの詳細"
 
@@ -155,9 +152,6 @@ msgstr "ロック解除後、ウォレットがチェーンから資金を探し
 
 msgid "All"
 msgstr "すべて"
-
-msgid "All contacts"
-msgstr "すべての連絡先"
 
 msgid "All payments"
 msgstr "すべての支払い"
@@ -973,9 +967,6 @@ msgstr "選択した出力の 1 件はウォレットにありません。一覧
 msgid "Only digits and one point or comma in an amount"
 msgstr "金額には数字と、小数点またはカンマ 1 つだけを使用できます"
 
-msgid "Open the conversation in a window of its own"
-msgstr "会話を別のウィンドウで開く"
-
 msgid "Options"
 msgstr "オプション"
 
@@ -1373,9 +1364,6 @@ msgstr "選択した出力では金額と手数料をまかなえません。出
 #. runtime
 msgid "The connection to the wallet at this address was lost"
 msgstr "このアドレスのウォレットとの接続が切断されました"
-
-msgid "The conversation will be here"
-msgstr "ここに会話が表示されます"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "この相手との会話も削除されます。支払いは支払い一覧に残ります。"
@@ -2152,9 +2140,6 @@ msgstr "{} GRIN を送りました"
 
 msgid "Your recovery words"
 msgstr "復元用の単語"
-
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "あなたのアドレスです。Tor 経由でここに送られた支払いは、ウォレットが開いている間に自動で届きます。送信者は支払い証明のためにこのアドレスを指定することもできます。"
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
@@ -4830,9 +4815,6 @@ msgstr "公開しました。リレーが受信を確認しました。"
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "カードのボタン：名前、ウォレットアドレス、メッセージ用キーをまとめた連絡先カード（リンクまたはQRコード）です。開いた人はワンステップであなたを連絡先に保存できます。"
 
-msgid "Arrow button: hide or show this block."
-msgstr "矢印のボタン：このブロックを折りたたむ／開きます。"
-
 msgid "Chain checked"
 msgstr "チェーン検証済み"
 
@@ -6388,9 +6370,6 @@ msgstr "すべて ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "あなたの出品への返信: {}"
-
-msgid "No new replies to your listings"
-msgstr "出品への新しい返信はありません"
 
 msgid "Open wallet {}"
 msgstr "ウォレット {} を開く"
@@ -10286,10 +10265,6 @@ msgid "The Grin network"
 msgstr "Grin ネットワーク"
 
 #. runtime
-msgid "In block {}"
-msgstr "ブロック {} に入りました"
-
-#. runtime
 msgid "On its way. It usually takes a few minutes"
 msgstr "送信中です。通常は数分かかります"
 
@@ -10308,12 +10283,6 @@ msgstr "あなたまたはウォレットが確定するまでは、支払いを
 #. runtime
 msgid "This payment can no longer be cancelled."
 msgstr "この支払いはもう取り消せません。"
-
-msgid "You can pay and receive."
-msgstr "支払いと受け取りができます。"
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "支払いと受け取りができます。確認が必要な項目があります。「問題」を開いてください。"
 
 msgid "Grin network"
 msgstr "Grin ネットワーク"
@@ -10378,10 +10347,6 @@ msgstr "送り主が支払いを確定しました"
 #. runtime
 msgid "Almost done"
 msgstr "もうすぐ完了"
-
-#. runtime
-msgid "Almost done · block {}"
-msgstr "もうすぐ完了・ブロック {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11678,14 +11643,8 @@ msgstr "その他の方法を隠す"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "カードは相手から届くリンクです。QR コードでも開けます。スマートフォンのカメラで読み取ってください。"
 
-msgid "See all published contacts"
-msgstr "公開中の連絡先をすべて見る"
-
 msgid "Add a person, or let people find you."
 msgstr "相手を追加するか、見つけてもらいましょう。"
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "名前で見つけて連絡してもらえます。キーとアドレスは公開されません。"
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "掲示板を Tor なしで使うには許可が必要です。リレーにあなたの IP が見えます。ネットワークセンターで許可できます。"
@@ -11698,19 +11657,6 @@ msgstr "掲示板と取引所がオンの場合は、どちらも直接接続に
 
 msgid "always on"
 msgstr "常に表示"
-
-#. runtime
-msgid "Wallet view"
-msgstr "ウォレットの表示"
-
-msgid "Simple"
-msgstr "シンプル"
-
-msgid "Detailed"
-msgstr "詳細"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "変わるのは画面に表示される内容だけです。設定がオンやオフになることはありません。"
 
 #. runtime
 msgid "simple or detailed"
@@ -11746,12 +11692,6 @@ msgstr "この連絡先にあなたのIPアドレスが見えることがあり�
 msgid "Send this one over Tor"
 msgstr "この支払いだけTorで送る"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "ウォレットがシンプルになりました。これまでの内容はすべて詳細表示にあります。"
-
-msgid "Bring back the detailed view"
-msgstr "詳細表示に戻す"
-
 msgid "Fix it"
 msgstr "直す"
 
@@ -11766,9 +11706,6 @@ msgstr "テーマ"
 
 msgid "Changed by you"
 msgstr "変更した設定"
-
-msgid "Detailed view"
-msgstr "詳細表示"
 
 msgid "Ready in {}"
 msgstr "{} で完了"
@@ -12966,12 +12903,6 @@ msgstr "一覧から人を選ぶと、メッセージや支払いができます
 msgid "Save a copy of the wallet"
 msgstr "ウォレットのコピーを保存"
 
-msgid "Show everything"
-msgstr "すべて表示"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "接続、フィルター、コイン、その他の詳細"
-
 msgid "People can find me by name"
 msgstr "名前で私を見つけられるようにする"
 
@@ -13489,3 +13420,9 @@ msgstr "ウォレットであなたの対応を待っているものがありま
 #. runtime
 msgid "New message in the wallet"
 msgstr "ウォレットに新しいメッセージがあります"
+
+msgid "More buttons here"
+msgstr "ボタンを増やす"
+
+msgid "Fewer buttons here"
+msgstr "ボタンを減らす"

@@ -702,7 +702,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let app = App::new()?;
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_live(true);
     app.set_page(1);
     app.set_tor_on(false);
@@ -717,7 +717,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let paint = || { crate::keys_tests::draw(&window); };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     paint();
     assert!(crate::package01_tests::turn_card(&app));
     paint();
@@ -872,7 +872,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_check_code("ABCD EFGH".into());
     assert!(!exists("Save GlauxMail contact"), "receipt for different text must not enable saving");
     app.set_page(4);
-    app.global::<crate::ui::Settings>().set_detailed(false);
+    app.global::<crate::ui::Settings>().set_rail_open(false);
     app.set_sheet(1);
     app.set_send_ways_open(true);
     app.set_contact_names(slint::ModelRc::from([slint::SharedString::from("Ada"), slint::SharedString::from("Mira")].as_slice()));

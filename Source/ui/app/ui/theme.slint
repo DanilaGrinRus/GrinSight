@@ -614,10 +614,9 @@ export global Settings {
         root.choose-language = false;
         root.save();
     }
-    // How much the windows show at once. It changes only what is shown:
-    // no setting, service, consent or payment depends on it.
-    in-out property <bool> detailed: false;
-    // the simple view: the right part of the main window is open
+    // the cells on the left: the board and the exchange stand among them, not only in More
+    in-out property <bool> rail-open: false;
+    // the right part of the main window is open; neither of the two turns the other
     in-out property <bool> side-open: false;
     // the right part is hidden or shown now: the window takes the width of what is left
     callback side-turned(bool);
@@ -633,8 +632,6 @@ export global Settings {
     in-out property <string> window-size;
     // the price of GRIN on the main page is turned to BTC
     in-out property <bool> rate-btc: false;
-    // An earlier version was here: the main screen says once that the view is simpler now
-    in-out property <bool> view-news: false;
     // payments are passed on by hand even when delivery over Tor works
     in-out property <bool> by-hand: false;
     in-out property <bool> auto-finalize-contacts: true;
@@ -675,7 +672,6 @@ export global Settings {
     // since the window was last asked to be.
     in property <bool> screen-confirms: false;
     callback screen-is-closed() -> bool;
-    in-out property <bool> requisites-collapsed: true;
     in-out property <bool> problems-collapsed: false;
     // The owner hid the first-steps card
     in-out property <bool> first-steps-hidden: false;

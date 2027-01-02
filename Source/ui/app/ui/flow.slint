@@ -3,7 +3,7 @@ import { NoticeFeed } from "notice-popups.slint";
 import { Decisions } from "decisions.slint";
 import { ChatRequests } from "request-state.slint";
 import { Settings, Theme } from "theme.slint";
-import { Btn, BtnKind, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys, CountBadge } from "parts.slint";
+import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar, RowKeys, CountBadge } from "parts.slint";
 import { HiveBody, HiveBackdrop } from "hive.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
@@ -137,9 +137,16 @@ export component FlowRail inherits Rectangle {
         HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
         HorizontalLayout { alignment: center; RailButton { across: root.across; sign: FlowSigns.wallet; says: @tr("Wallet"); current: true; count: Decisions.money; clicked => { root.wallet(); } } }
         HorizontalLayout { alignment: center; rail-people := RailButton { across: root.across; sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; count: root.unread + Decisions.people + ChatRequests.incoming.length; clicked => { root.people(); } } }
-        if Settings.detailed && root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { across: root.across; sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
-        if Settings.detailed && root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { across: root.across; sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
-        HorizontalLayout { alignment: center; rail-more := RailButton { across: root.across; sign: Icons.more; says: @tr("More"); news: !Settings.detailed && root.board-news; clicked => { root.more(); } } }
+        if Settings.rail-open && root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { across: root.across; sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
+        if Settings.rail-open && root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { across: root.across; sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
+        HorizontalLayout { alignment: center; rail-more := RailButton { across: root.across; sign: Icons.more; says: @tr("More"); news: !Settings.rail-open && root.board-news; clicked => { root.more(); } } }
+        // unfolds these cells and nothing else; the right part has a handle of its own
+        if root.has-board || root.has-exchange: HorizontalLayout { alignment: center; rail-fold := IconBtn {
+            width: 44px; height: 28px;
+            sign: Settings.rail-open ? Icons.chevron-up : Icons.chevron-down;
+            says: Settings.rail-open ? @tr("Fewer buttons here") : @tr("More buttons here");
+            clicked => { Settings.rail-open = !Settings.rail-open; Settings.save(); }
+        } }
         Rectangle { min-height: 8px; vertical-stretch: 1; }
         HorizontalLayout { alignment: center; rail-bell := RailButton {
             across: root.across * 0.76; bare: true;
@@ -413,20 +420,6 @@ export component CommandPanel inherits Rectangle {
     }
 }
 
-// A second press clears this filter. Hover and focus alone never select it.
-component FilterPill inherits Btn {
-    in property <int> part;
-    in-out property <int> selection;
-    in property <string> says;
-    private property <bool> active: root.selection == root.part;
-    size: S; framed: false; elide-label: true; inset: 10px;
-    kind: root.active ? tonal : outline;
-    text: root.says;
-    accessible-checkable: true;
-    accessible-checked: root.active;
-    clicked => { root.selection = root.active ? 0 : root.part; }
-}
-
 // A payment of a contact on its way: four steps as four bars
 export component WayTile inherits Rectangle {
     in property <ContactPayment> payment;
@@ -547,4 +540,3 @@ export component NoteRow inherits Rectangle {
     }
 }
 
-export { FilterPill }

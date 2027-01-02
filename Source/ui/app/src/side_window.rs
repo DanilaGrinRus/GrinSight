@@ -71,7 +71,7 @@ thread_local! { static WATCH_STATE: RefCell<Option<Watch>> = const { RefCell::ne
 
 fn wanted(app: &App) -> Kept {
     let settings = app.global::<Settings>();
-    let part = settings.get_detailed() || settings.get_side_open();
+    let part = settings.get_side_open();
     Kept::read(settings.get_window_size().as_str())
         .unwrap_or(Kept { width: FIRST.0, height: FIRST.1, part: false, whole: false })
         .with_part(part)

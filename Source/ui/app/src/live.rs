@@ -976,7 +976,6 @@ fn end_session(app: Option<&App>) {
         app.set_wait_note(SharedString::new());
         app.set_out_text(SharedString::new());
         app.set_chat_lines(model(Vec::new()));
-        app.set_flow_kind(0);
         app.set_op_detail(-1);
         app.set_observation_message(SharedString::new());
         app.set_observation_hint(SharedString::new());

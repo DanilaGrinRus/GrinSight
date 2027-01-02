@@ -224,7 +224,6 @@ struct CommandView: View {
             Hit(id: "tor", title: L("Tor and bridges"), note: L("obfs4, snowflake, your own Tor")),
             Hit(id: "connection", title: L("Connection"), note: L("Tor or direct, blocked networks")),
             Hit(id: "sync", title: L("Sync and checks"), note: L("headers, the ZeroRisk receipt, nodes")),
-            Hit(id: "view", title: L("Wallet view"), note: L("simple or detailed")),
             Hit(id: "appearance", title: L("Appearance"), note: L("appearance, colour, language")),
             Hit(id: "password", title: L("Password and words"), note: L("change the password, show the words")),
             Hit(id: "payments", title: L("Payments"), note: L("by hand, confirming replies by itself")),

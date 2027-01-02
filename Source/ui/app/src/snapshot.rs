@@ -265,19 +265,17 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.global::<ui::Marketplace>().set_board_available(true);
     app.global::<ui::Marketplace>().set_exchange_available(true);
     let shots = [
-        (0, false, 0, "phone-wallet"),
-        (2, false, 0, "phone-tab-people"),
-        (3, false, 0, "phone-tab-more"),
-        (0, true, 0, "phone-status"),
-        (0, false, 1, "phone-send"),
-        (0, false, 4, "phone-receive"),
-        (0, false, 16, "phone-settings"),
+        (0, 0, "phone-wallet"),
+        (2, 0, "phone-tab-people"),
+        (3, 0, "phone-tab-more"),
+        (0, 1, "phone-send"),
+        (0, 4, "phone-receive"),
+        (0, 16, "phone-settings"),
     ];
-    for (tab, status, sheet, what) in shots {
+    for (tab, sheet, what) in shots {
         // the bar opens People over the wallet part
         app.global::<ui::People>().set_open(tab == 2);
         app.set_phone_tab(if tab == 2 { 0 } else { tab });
-        app.set_phone_status(status);
         app.set_sheet(sheet);
         std::thread::sleep(std::time::Duration::from_millis(50));
         slint::platform::update_timers_and_animations();
@@ -309,7 +307,6 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     wallets.set_available(true);
     wallets.set_can_add(true);
     wallets.set_open(true);
-    app.set_phone_status(false);
     app.set_sheet(0);
     app.set_has_profile(true);
     app.set_live(true);
@@ -1665,7 +1662,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 for _ in 0..3 { slint::platform::update_timers_and_animations(); }
                 assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
             }
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             app.set_sheet(16);
             shot("8-settings-detailed")?;
             app.set_sheet(0);
@@ -1689,7 +1686,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             shot("6-exchange-card")?;
             market.set_modules_open(false);
             market.set_modules_view(1);
-            app.global::<crate::ui::Settings>().set_detailed(false);
+            app.global::<crate::ui::Settings>().set_rail_open(false);
         }
     }
     Ok(())
@@ -1736,19 +1733,12 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_active_problems(0);
             shot("home-good")?;
             assert!(label(tr("Everything works", "Всё работает")), "{lang} {width}");
-            // the word opened: what the owner can do, and the four lines it rests on
             app.set_tor_on(true);
             app.set_nostr_on(true);
             app.set_addr_good(true);
             app.set_link_good(true);
             app.global::<ui::Lamps>().set_tor_tone(1);
             app.global::<ui::Lamps>().set_nostr_tone(1);
-            app.set_phone_status(true);
-            shot("state-good")?;
-            assert!(label(tr("You can pay and receive.", "Платить и получать можно.")), "{lang} {width}");
-            // the line is put together from two messages: its whole text is known here in two languages only
-            assert!(!matches!(lang, "ru" | "en") || label(tr("Grin network: checked", "Сеть Grin: сверена")) && label(tr("Your address: reachable", "Ваш адрес: доступен")), "{lang} {width}");
-            app.set_phone_status(false);
             app.set_active_problems(1);
             shot("home-partly")?;
             // a problem is named, not hinted at
@@ -1757,10 +1747,6 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             assert!(label(crate::sync::words(crate::sync::Kind::DeliveryFailing).0), "{lang} {width}");
             app.set_link_good(false);
             app.global::<ui::Lamps>().set_nostr_tone(2);
-            app.set_phone_status(true);
-            shot("state-partly")?;
-            assert!((!matches!(lang, "ru" | "en") || label(tr("Messages: not working", "Сообщения: не работают"))) && label(&format!("{} · 1", tr("Problems", "Неполадки"))), "{lang} {width}");
-            app.set_phone_status(false);
             app.set_link_good(true);
             app.global::<ui::Lamps>().set_nostr_tone(1);
             app.set_verified_good(false);
@@ -3258,7 +3244,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     fill_sample(&app);
     app.set_page(1);
     app.global::<ui::Settings>().set_side_open(true);
-    app.global::<ui::Settings>().set_detailed(true);
+    app.global::<ui::Settings>().set_rail_open(true);
     app.global::<ui::WordsFirst>().set_due(true);
     app.global::<Theme>().set_tint(ui::Tint::Aurora);
     app.global::<Device>().set_phone(false);
@@ -3284,8 +3270,8 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.set_sheet(0);
     // Tor is lost: what the network center says, before the wallet's own search and in it
     let lamps = app.global::<ui::Lamps>();
-    let before = (app.global::<ui::Settings>().get_detailed(), app.get_tor_on(), app.get_nostr_on(), lamps.get_tor_tone(), lamps.get_nostr_tone());
-    app.global::<ui::Settings>().set_detailed(true);
+    let before = (app.global::<ui::Settings>().get_rail_open(), app.get_tor_on(), app.get_nostr_on(), lamps.get_tor_tone(), lamps.get_nostr_tone());
+    app.global::<ui::Settings>().set_rail_open(true);
     app.set_tor_on(true);
     app.set_nostr_on(true);
     lamps.set_tor_tone(2);
@@ -3306,7 +3292,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     check.set_searching(false);
     check.set_busy(false);
     check.set_center_open(false);
-    app.global::<ui::Settings>().set_detailed(before.0);
+    app.global::<ui::Settings>().set_rail_open(before.0);
     app.set_tor_on(before.1);
     app.set_nostr_on(before.2);
     lamps.set_tor_tone(before.3);
@@ -3327,7 +3313,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     asked.set_due(false);
     // adding a person, and what waits for the owner, on a computer and on a phone
     crate::package01_tests::turn_card(&app);
-    app.global::<ui::Settings>().set_detailed(false);
+    app.global::<ui::Settings>().set_rail_open(false);
     app.global::<ui::Settings>().set_side_open(false);
     app.set_identity_made(true);
     app.global::<ui::People>().set_found(model(vec![
@@ -3473,7 +3459,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<Device>().set_phone(false);
     window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: 1.5 });
     window.set_size(PhysicalSize::new(1392, 1417));
-    app.global::<ui::Settings>().set_detailed(true);
+    app.global::<ui::Settings>().set_rail_open(true);
     app.global::<ui::Marketplace>().set_exchange_enabled(true);
     app.set_verified_good(true);
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
@@ -3482,7 +3468,7 @@ fn review_start() -> Result<(), Box<dyn std::error::Error>> {
     for _ in 0..6 { slint::platform::update_timers_and_animations(); std::thread::sleep(std::time::Duration::from_millis(40)); }
     draw(&window, &dir.join("detailed-find.bmp"))?;
     app.global::<ui::Commands>().set_open(false);
-    app.global::<ui::Settings>().set_detailed(true);
+    app.global::<ui::Settings>().set_rail_open(true);
     // a payment as a text: the sum, the fee and both ways on one page
     app.set_tor_address(true);
     app.set_send_amount("1.5".into());

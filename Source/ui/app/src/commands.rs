@@ -58,7 +58,6 @@ fn every_place() -> Vec<Place> {
         place("tor", tr("Tor and bridges", "Tor и мосты"), tr("obfs4, snowflake, your own Tor", "obfs4, snowflake, свой Tor")),
         place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки")),
         place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы")),
-        place("view", tr("Wallet view", "Вид кошелька"), tr("simple or detailed", "простой или подробный")),
         place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language", "тема, цвет, язык")),
         place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита")),
         place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова")),
@@ -98,8 +97,6 @@ mod tests {
         assert_eq!(ids("релеи").first(), Some(&"relays"));
         assert_eq!(ids("relays").first(), Some(&"relays"));
         assert_eq!(ids("тема").first(), Some(&"appearance"));
-        assert_eq!(ids("подробный").first(), Some(&"view"));
-        assert_eq!(ids("simple").first(), Some(&"view"));
         assert_eq!(ids("сменить пароль").first(), Some(&"password"));
         assert_eq!(ids("слова").first(), Some(&"password"));
         assert_eq!(ids("синхронизация").first(), Some(&"sync"));

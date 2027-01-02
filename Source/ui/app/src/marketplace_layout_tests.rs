@@ -25,7 +25,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     crate::glyphs::wire(&app.global());
     crate::live::wire_composer_helpers(&app);
     app.set_page(1);
@@ -60,6 +60,8 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
         crate::keys_tests::paint(&window);
     };
     // Open the real board overlay. The People tab no longer embeds a board.
+    paint(360);
+    button(&app, "More")?.invoke_accessible_default_action();
     paint(360);
     button(&app, "Board")?.invoke_accessible_default_action();
     paint(360);
@@ -277,7 +279,7 @@ fn record_map_requests(app: &App) -> std::rc::Rc<std::cell::Cell<i32>> {
     app.global::<Marketplace>().on_network_center(move |service| {
         record.set(service);
         if let Some(app) = weak.upgrade() {
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
         }
     });
@@ -320,7 +322,7 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_page(1);
     app.set_sheet(0);
     app.show()?;
@@ -334,6 +336,7 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
     let count = Rc::new(std::cell::Cell::new(0));
     let events = count.clone();
     m.on_publish_again(move || events.set(events.get()+1));
+    assert!(crate::package01_tests::turn_card(&app));
     button(&app, "Send again")?.invoke_accessible_default_action();
     assert_eq!(count.get(), 1);
     for kind in ["extend", "withdraw"] {
@@ -399,6 +402,8 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     m.set_tab(0);
     app.global::<Device>().set_phone(false);
     window.set_size(PhysicalSize::new(1280, 1400));
+    paint();
+    assert!(crate::package01_tests::turn_card(&app));
     paint();
     assert!(button(&app, "Board · Off").is_err());
     requested.set(0);
@@ -1354,7 +1359,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_page(1);
     app.set_app_version("v0.4.9".into());
     app.set_wallet_name("Main".into());
@@ -1392,7 +1397,6 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     for name in ["Connection", "Details", "Problems", "Manage coins", "Settings", "Help"] {
         assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
-    button(&app, "Show the card and its QR code")?;
     assert!(button(&app, "Send").is_err());
     button(&app, "Settings")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 16);
@@ -1415,10 +1419,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     // the mark of the header, opened
     button(&app, "Everything works")?.invoke_accessible_default_action();
     paint();
-    assert!(app.get_phone_status());
-    button(&app, "Details")?.invoke_accessible_default_action();
-    assert!(!app.get_phone_status());
-    assert_eq!(app.get_sheet(), 15);
+    assert!(app.global::<crate::ui::ConnectionCheck>().get_center_open());
     app.hide()?;
     Ok(())
 }
@@ -1912,7 +1913,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.global::<Device>().set_phone(true);
     app.set_page(1);
     app.set_network("MAINNET".into());
@@ -1938,7 +1939,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         paint(width);
         let mut edge = 0.;
         let mut line = None;
-        for name in ["Wallet", "People", "Board", "Markets", "More"] {
+        for name in ["Wallet", "People", "More"] {
             let tile = button(&app, name)?;
             let (x, y) = (tile.absolute_position().x, tile.absolute_position().y);
             assert!(x >= edge - 0.5 && x + tile.size().width <= width as f32 + 0.5, "{name} leaves its place at {width}");
@@ -1949,11 +1950,13 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         }
     }
     paint(390);
-    assert!(button(&app, "Wallet")?.size().width < alone);
-    button(&app, "Markets")?.invoke_accessible_default_action();
+    assert!((button(&app, "Wallet")?.size().width - alone).abs() < 0.5, "the places below stay as they are");
+    button(&app, "More")?.invoke_accessible_default_action();
     paint(390);
-    assert!(m.get_modules_open() && m.get_modules_view() == 2);
-    m.set_modules_open(false);
+    ElementHandle::find_by_element_id(&app, "PhoneMore::more-exchange").next().ok_or("the exchange in More")?.invoke_accessible_default_action();
+    paint(390);
+    assert!(m.get_exchange_open() && !m.get_modules_open());
+    m.set_exchange_open(false);
     m.set_exchange_enabled(false);
     paint(390);
     button(&app, "More")?.invoke_accessible_default_action();
@@ -1997,13 +2000,13 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     button(&app, "Wallet")?.invoke_accessible_default_action();
     paint(390);
+    button(&app, "More")?.invoke_accessible_default_action();
+    paint(390);
     button(&app, "Board")?.invoke_accessible_default_action();
     paint(390);
     assert!(m.get_modules_open() && m.get_board_shown());
     assert_eq!(m.get_modules_view(), 1);
     assert_eq!(m.get_tab(), 1);
-    assert_eq!(app.get_phone_tab(), 0);
-    assert!(button(&app, "Manage coins").is_err(), "coin management belongs to More");
     app.hide()?;
     Ok(())
 }

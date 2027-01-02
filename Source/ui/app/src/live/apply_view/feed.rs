@@ -55,7 +55,6 @@ struct Rows {
 }
 
 fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
-    let detailed = app.global::<crate::ui::Settings>().get_detailed();
     let count = view.sends.len().saturating_add(view.incoming.len())
         .saturating_add(view.found.len()).saturating_add(view.spent_elsewhere.len())
         .saturating_add(view.past.len());
@@ -106,7 +105,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
         let pending_post = matches!(action, OpRef::Signed { waiting: true, .. });
         // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
-        let way = if own_one || tor_failed || (history_catching_up && !row.settled) { None } else { payment_steps::outgoing(row, now, detailed) };
+        let way = if own_one || tor_failed || (history_catching_up && !row.settled) { None } else { payment_steps::outgoing(row, now) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         let time = op_time(row.exact_kernel_height(), row.made, row.under_way());
         add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
@@ -169,7 +168,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
                 &[&amount(fee)],
             ))
         } else { label };
-        let way = payment_steps::incoming(row, history_catching_up, detailed);
+        let way = payment_steps::incoming(row, history_catching_up);
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         add(op_time(row.kernel_height, row.made, !row.abandoned && !row.in_chain()), action, true, OpLine {
             who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },

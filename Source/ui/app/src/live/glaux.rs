@@ -736,7 +736,7 @@ mod tests {
         for (phone, width) in [(false, 1280), (true, 360)] {
             let app = App::new()?;
             crate::set_language(&app, "en");
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
             app.global::<crate::ui::Device>().set_phone(phone);
             app.set_page(1);

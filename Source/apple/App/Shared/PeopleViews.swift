@@ -60,6 +60,7 @@ struct PeopleView: View {
                             Button(L("Move identity")) { session.sheet = .move }
                             Button { session.sheet = .mail(nil) } label: { Text(verbatim: "GlauxMail") }
                         }
+                        .menuButton()
                         .fixedSize()
                     }
                     if session.groups.unread > 0 {

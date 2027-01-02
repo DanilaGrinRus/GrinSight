@@ -73,14 +73,13 @@ export component CenterTitle inherits VerticalLayout {
     if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
 }
 
-// The bear in the hood. It is drawn in yellow alone; on a light theme a dark
-// plate stands behind it, or it would not be seen.
+// The bear in the hood. It is drawn in yellow alone; on a light theme, where
+// yellow would not be seen, the same lines are in the ink of the text.
 component CenterBear inherits Rectangle {
     width: self.height * 400 / 598;
     accessible-role: AccessibleRole.image;
     accessible-label: "GrinSight";
-    if Theme.tint == Tint.day: Rectangle { x: -8px; width: parent.width + 16px; height: 100%; border-radius: Theme.corner(18px); background: Theme.text; }
-    Image { width: 100%; height: 100%; source: root.height / 1phx <= 250 ? @image-url("../images/bear-hood-small.png") : @image-url("../images/bear-hood.png"); image-fit: contain; }
+    Image { width: 100%; height: 100%; source: root.height / 1phx <= 250 ? @image-url("../images/bear-hood-small.png") : @image-url("../images/bear-hood.png"); image-fit: contain; colorize: Theme.tint == Tint.day ? Theme.text : transparent; }
 }
 
 // What can be done here, as the cells of the wallet: the one action that helps

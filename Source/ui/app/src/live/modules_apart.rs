@@ -622,13 +622,13 @@ mod tests {
     }
 
     #[test]
-    fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
-        crate::package01_tests::own_process!("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears");
+    fn the_feed_shows_every_payment_under_its_day() -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_feed_shows_every_payment_under_its_day");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Settings>().set_detailed(true);
+        app.global::<crate::ui::Settings>().set_rail_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -650,48 +650,15 @@ mod tests {
         main.set_size(slint::PhysicalSize::new(1280, 960));
         frames(3);
         let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
-        assert!(!has("Всё"));
-        let filters = ["Входящие", "Исходящие", "Доска"];
-        // the kinds stand behind one word, and are put away once one is chosen
-        let toggle = |label: &str| {
-            let there = || ElementHandle::find_by_accessible_label(&app, label).find(|e| e.accessible_checkable() == Some(true));
-            if there().is_none() {
-                if let Some(choice) = ElementHandle::find_by_element_id(&app, "Dashboard::feed-choice").next() {
-                    if choice.accessible_expanded() != Some(true) { choice.invoke_accessible_default_action(); frames(2); }
-                }
-            }
-            there().ok_or_else(|| format!("missing filter {label}"))
-        };
-        for (click, selected) in [("", ""), ("Входящие", "Входящие"), ("Исходящие", "Исходящие"),
-                                  ("Исходящие", ""), ("Доска", "Доска"), ("Доска", ""), ("Входящие", "Входящие"), ("Входящие", "")] {
-            if !click.is_empty() {
-                toggle(click)?.invoke_accessible_default_action();
-                frames(2);
-            }
-            for label in filters {
-                assert_eq!(toggle(label)?.accessible_checked(), Some(label == selected), "{label} after {click}");
-            }
-            assert_eq!(ElementHandle::find_by_accessible_label(&app, "Сегодня").count(), usize::from(selected != "Доска"));
-            assert_eq!(has("Вчера"), selected.is_empty() || selected == "Входящие");
-            assert_eq!(has("Аня +2.00"), selected.is_empty() || selected == "Входящие");
-            assert_eq!(has("Павел −1.00"), selected.is_empty() || selected == "Исходящие");
-            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
-                let file = match selected { "" => "feed-all.bmp", "Входящие" => "feed-in.bmp", _ => continue };
-                crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(file))?;
-            }
-        }
-        toggle("Доска")?.invoke_accessible_default_action();
-        frames(2);
+        // everything at once, a day named once; the kinds are on the page of all payments
+        assert_eq!(ElementHandle::find_by_accessible_label(&app, "Сегодня").count(), 1);
+        for line in ["Вчера", "Аня +2.00", "Павел −1.00"] { assert!(has(line), "{line}"); }
         m.set_board_available(false);
         frames(3);
-        assert!(toggle("Доска").is_err() && has("Аня +2.00") && has("Павел −1.00"));
+        assert!(has("Аня +2.00") && has("Павел −1.00"));
         app.set_all_ops(crate::model(vec![incoming]));
-        toggle("Исходящие")?.invoke_accessible_default_action();
         frames(2);
-        assert!(has("Ничего не найдено") && !has("Аня +2.00"));
-        toggle("Исходящие")?.invoke_accessible_default_action();
-        frames(2);
-        assert!(!has("Ничего не найдено") && has("Аня +2.00"));
+        assert!(has("Аня +2.00") && !has("Павел −1.00"));
         app.hide()?;
         Ok(())
     }
@@ -715,7 +682,7 @@ mod tests {
             app.window().set_size(slint::PhysicalSize::new(if phone { 360 } else { 1280 }, 850));
             let center = app.global::<ConnectionCheck>();
             center.set_available(true);
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             center.set_center_open(true);
             let ui = app.global::<Gszkr>();
             // The panel refreshes every three seconds. A slow render must
@@ -1044,7 +1011,7 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Settings>().set_detailed(true);
+        app.global::<crate::ui::Settings>().set_rail_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -1063,14 +1030,14 @@ mod tests {
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
         main.set_size(slint::PhysicalSize::new(1280, 960));
         let has = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
-        for (direct, socks, off, route) in [(true, false, false, "Напрямую"), (false, true, false, "SOCKS5"),
-                                            (false, false, true, "выключен"), (false, false, false, "через Tor")] {
+        for (direct, socks, off, route) in [(true, false, false, "direct"), (false, true, false, "socks5"),
+                                            (false, false, true, ""), (false, false, false, "tor")] {
             facts.direct_chat = direct;
             facts.socks_chat = socks;
             facts.nostr_off = off;
             crate::show_sync(&app, &facts, &Default::default());
             frames(2);
-            assert!(has(&format!("Добавьте человека или дайте людям найти вас.\nNostr · {route}")), "{route}");
+            assert_eq!(app.global::<crate::ui::Lamps>().get_nostr_route(), route);
         }
         let market = app.global::<Marketplace>();
         market.set_board_available(true);
@@ -1102,22 +1069,21 @@ mod tests {
             }
             Ok(())
         };
-        // the parts of the money stand under the amount in the detailed view
-        app.global::<crate::ui::Settings>().set_detailed(true);
+        assert!(crate::package01_tests::turn_card(&app));
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
         // With problems listed the header says so instead of the time the check took
         assert!(has("Есть неполадки"));
-        assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
+        assert!(ElementHandle::find_by_element_id(&app, "HeldToggle::held-toggle").next().is_none());
         capture("quiet.bmp")?;
         crate::live::show_money(&app, Some((7_500_000_000, 500_000_000, 250_000_000, 0, false)));
         main.set_size(slint::PhysicalSize::new(1060, 900));
         frames(3);
-        assert!(has("в резерве 0.50") && has("созревает 0.25"));
-        let book = ElementHandle::find_by_element_id(&app, "ConversationCard::people-start").next().ok_or("what to do with no people")?;
-        let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-conversation").next().ok_or("chat panel")?;
-        assert!(book.absolute_position().x >= chat.absolute_position().x);
-        assert!(book.absolute_position().x + book.size().width <= chat.absolute_position().x + chat.size().width);
+        ElementHandle::find_by_element_id(&app, "HeldToggle::held-toggle").next().ok_or("what is held")?.invoke_accessible_default_action();
+        frames(2);
+        let says = |part: &str| ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|e| e.accessible_label()).any(|label| label.contains(part));
+        assert!(says("0.5") && says("0.25"));
+        let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-requisites").next().ok_or("the card on the right")?;
         capture("notices.bmp")?;
         press(&app, "Прошлые уведомления · 0")?;
         frames(2);
@@ -1137,9 +1103,7 @@ mod tests {
             name: (*name).into(), initial: name.chars().next().unwrap_or_default().to_string().into(),
             unread: if i == 3 { 2 } else { 0 }, ..Default::default()
         }).collect()));
-        app.set_chat_picked_at_start(0);
         app.set_chat_name("Алиса".into());
-        app.set_chat_key("alice".into());
         app.set_chat_lines(crate::model(vec![
             crate::ui::ChatLine { text: "Привет! Перевод дошёл?".into(), when: "12:40".into(), ..Default::default() },
             crate::ui::ChatLine { kind: 1, text: "Вы получили 1.00 GRIN".into(), state: "в блоке · подтверждений 12".into(), ..Default::default() },
@@ -1246,7 +1210,7 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Settings>().set_detailed(true);
+        app.global::<crate::ui::Settings>().set_rail_open(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
@@ -1265,6 +1229,9 @@ mod tests {
         m.set_exchange_route("tor".into());
         app.show()?;
         let main = MADE.with_borrow(|made| made.first().cloned()).ok_or("main window")?;
+        main.set_size(slint::PhysicalSize::new(1060, 960));
+        frames(3);
+        assert!(crate::package01_tests::turn_card(&app));
         for width in [1060, 1280] {
             main.set_size(slint::PhysicalSize::new(width, 960));
             frames(3);

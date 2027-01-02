@@ -371,7 +371,7 @@ fn the_network_center_leads_to_the_setup_again() -> Result<(), Box<dyn std::erro
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1500, 900));
     let paint = || { crate::keys_tests::draw(&window); };
@@ -417,7 +417,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_side_open(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1640, 1000));
     let paint = || { crate::keys_tests::draw(&window); };
@@ -430,7 +430,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
         gauge.set_from("4142853".into());
         gauge.set_to("4144293".into());
         paint();
-        let add = ElementHandle::find_by_element_id(&app, "Dashboard::flow-add-contact").next()
+        let add = ElementHandle::find_by_element_id(&app, "BookHead::book-add").next()
             .ok_or_else(|| TestFailure::new("the add-contact button of the people column"))?;
         let right = add.absolute_position().x + add.size().width;
         assert!(right > 1640.0 - 60.0, "gauge at {at}: the people column ends at {right}, not at the window's edge");
@@ -601,7 +601,7 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     market.on_network_center(move |id| {
         if let Some(app) = owner.upgrade() {
             app.global::<Marketplace>().set_center_service(id);
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             app.global::<ConnectionCheck>().set_center_open(true);
         }
     });

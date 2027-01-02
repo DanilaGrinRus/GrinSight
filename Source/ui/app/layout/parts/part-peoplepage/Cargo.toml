@@ -21,3 +21,4 @@ fly-ui-part-hivebody = { path = "../part-hivebody" }
 fly-ui-part-hivecell = { path = "../part-hivecell" }
 fly-ui-part-ordernotes = { path = "../part-ordernotes" }
 fly-ui-part-sheetheader = { path = "../part-sheetheader" }
+fly-ui-part-walletnamebutton = { path = "../part-walletnamebutton" }

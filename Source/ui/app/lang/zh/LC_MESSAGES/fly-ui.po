@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
-msgid "With contacts"
-msgstr "与联系人"
-
 msgid "Payment details"
 msgstr "付款详情"
 
@@ -155,9 +152,6 @@ msgstr "解锁后，钱包会自动在链上查找资金，可能需要一些时
 
 msgid "All"
 msgstr "全部"
-
-msgid "All contacts"
-msgstr "所有联系人"
 
 msgid "All payments"
 msgstr "所有付款"
@@ -973,9 +967,6 @@ msgstr "所选输出中有一个已不在钱包中，请重新打开列表。"
 msgid "Only digits and one point or comma in an amount"
 msgstr "金额只能包含数字，以及一个小数点或逗号"
 
-msgid "Open the conversation in a window of its own"
-msgstr "在独立窗口中打开对话"
-
 msgid "Options"
 msgstr "选项"
 
@@ -1373,9 +1364,6 @@ msgstr "所选输出不足以支付金额和手续费。请选择更多输出，
 #. runtime
 msgid "The connection to the wallet at this address was lost"
 msgstr "与该地址钱包的连接已断开"
-
-msgid "The conversation will be here"
-msgstr "对话将显示在这里"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "与该联系人的对话也会删除。付款仍保留在付款列表中。"
@@ -2152,9 +2140,6 @@ msgstr "您发送了 {} GRIN"
 
 msgid "Your recovery words"
 msgstr "您的助记词"
-
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "这是您的地址。经由 Tor 发到这里的付款会在钱包打开时自动到账；发送方也可以填写它以获得付款证明。"
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
@@ -4830,9 +4815,6 @@ msgstr "已发布：中继已确认。"
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "名片按钮：您的联系人名片，一个包含您的名字、钱包地址和消息密钥的链接或二维码。打开它的人可以一步把您保存为联系人。"
 
-msgid "Arrow button: hide or show this block."
-msgstr "箭头按钮：收起或展开此区域。"
-
 msgid "Chain checked"
 msgstr "链已验证"
 
@@ -6388,9 +6370,6 @@ msgstr "全部 ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "您的信息收到的回复：{}"
-
-msgid "No new replies to your listings"
-msgstr "您的信息没有新回复"
 
 msgid "Open wallet {}"
 msgstr "打开钱包 {}"
@@ -10286,10 +10265,6 @@ msgid "The Grin network"
 msgstr "Grin 网络"
 
 #. runtime
-msgid "In block {}"
-msgstr "在区块 {} 中"
-
-#. runtime
 msgid "On its way. It usually takes a few minutes"
 msgstr "正在途中，通常需要几分钟"
 
@@ -10308,12 +10283,6 @@ msgstr "在您或钱包批准付款之前，可以取消。"
 #. runtime
 msgid "This payment can no longer be cancelled."
 msgstr "这笔付款已无法取消。"
-
-msgid "You can pay and receive."
-msgstr "可以付款和收款。"
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "可以付款和收款。有事项需要查看：请打开“问题”。"
 
 msgid "Grin network"
 msgstr "Grin 网络"
@@ -10378,10 +10347,6 @@ msgstr "付款人已批准付款"
 #. runtime
 msgid "Almost done"
 msgstr "即将完成"
-
-#. runtime
-msgid "Almost done · block {}"
-msgstr "即将完成 · 区块 {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11678,14 +11643,8 @@ msgstr "隐藏其他方式"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "名片是联系人发来的链接。二维码也能打开它：用手机相机扫描即可。"
 
-msgid "See all published contacts"
-msgstr "查看所有已发布的联系人"
-
 msgid "Add a person, or let people find you."
 msgstr "添加联系人，或让别人找到你。"
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "别人可以按名字找到你并给你写信。你的密钥和地址不会公开。"
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "公告板在不使用 Tor 时需要您的许可：其中继会看到您的 IP。可在网络中心允许。"
@@ -11698,19 +11657,6 @@ msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP
 
 msgid "always on"
 msgstr "始终显示"
-
-#. runtime
-msgid "Wallet view"
-msgstr "钱包视图"
-
-msgid "Simple"
-msgstr "简洁"
-
-msgid "Detailed"
-msgstr "详细"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "只改变窗口显示的内容，不会打开或关闭任何设置。"
 
 #. runtime
 msgid "simple or detailed"
@@ -11746,12 +11692,6 @@ msgstr "此联系人可能会看到您的 IP 地址。"
 msgid "Send this one over Tor"
 msgstr "这一笔通过 Tor 发送"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "钱包变得更简单了。原有的全部内容都在详细视图中。"
-
-msgid "Bring back the detailed view"
-msgstr "恢复详细视图"
-
 msgid "Fix it"
 msgstr "修复"
 
@@ -11766,9 +11706,6 @@ msgstr "主题"
 
 msgid "Changed by you"
 msgstr "您更改过的设置"
-
-msgid "Detailed view"
-msgstr "详细视图"
 
 msgid "Ready in {}"
 msgstr "用时 {}"
@@ -12966,12 +12903,6 @@ msgstr "在列表中选择联系人即可写信或付款。"
 msgid "Save a copy of the wallet"
 msgstr "保存钱包副本"
 
-msgid "Show everything"
-msgstr "显示全部"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "连接、筛选、币和其他详细信息"
-
 msgid "People can find me by name"
 msgstr "别人可以按名字找到我"
 
@@ -13489,3 +13420,9 @@ msgstr "钱包中有事项等待您处理"
 #. runtime
 msgid "New message in the wallet"
 msgstr "钱包中有新消息"
+
+msgid "More buttons here"
+msgstr "在此显示更多按钮"
+
+msgid "Fewer buttons here"
+msgstr "在此显示较少按钮"

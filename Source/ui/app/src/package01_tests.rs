@@ -51,6 +51,27 @@ pub(crate) fn turn_card(app: &App) -> bool {
     turned
 }
 
+/// From the first page of the settings to all of their sections.
+pub(crate) fn all_settings(app: &App) -> TestResult<()> {
+    slint::platform::update_timers_and_animations();
+    by_id(app, "SettingsSheet::all-settings")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    Ok(())
+}
+
+/// People by name, as the wallet has read them, and the conversation with one of them.
+pub(crate) fn people(app: &App, names: &[&str], talk: Option<usize>) {
+    let key = |i: usize| slint::SharedString::from(format!("key-{i}"));
+    app.set_contacts(crate::model(names.iter().map(|name| crate::ui::Contact { name: (*name).into(), ..Default::default() }).collect()));
+    app.global::<crate::ui::ContactRoutes>().set_rows(crate::model((0..names.len())
+        .map(|i| crate::ui::ContactEndpoint { key: key(i), nostr: true, available: true, peer: -1, ..Default::default() }).collect()));
+    if let Some((i, name)) = talk.and_then(|i| Some((i, names.get(i)?))) {
+        app.set_chat_index(i32::try_from(i).unwrap_or(0));
+        app.set_chat_name((*name).into());
+        app.set_chat_key(key(i));
+    }
+}
+
 /// The network center, as "More" and the setup open it.
 pub(crate) fn open_center(app: &App) {
     app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
@@ -474,7 +495,7 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_page(1);
     app.set_app_version("v0.4.8".into());
     app.global::<ReleaseNews>().set_version("0.4.9".into());
@@ -526,7 +547,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
     let saved = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = saved.clone();
     settings.on_save(move || { count.set(count.get() + 1); true });
-    settings.set_detailed(true);
+    settings.set_rail_open(true);
     for (width, phone) in [(1280, false), (360, true)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 900));
@@ -538,6 +559,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
         assert!(tiles().is_empty(), "off: nothing of them on the main screen");
         for (name, sheet) in [("Point of sale", 29), ("For miners", 30)] {
             app.set_sheet(16);
+            all_settings(&app)?;
             slint::platform::update_timers_and_animations();
             let row = || ElementHandle::find_by_element_id(&app, "SettingsSheet::home-tile")
                 .find(|e| e.accessible_label().is_some_and(|l| l == name)).checked();
@@ -548,6 +570,8 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
             assert_eq!(if sheet == 29 { settings.get_till_enabled() } else { settings.get_miner_enabled() }, true);
             app.set_sheet(0);
             slint::platform::update_timers_and_animations();
+            // on a computer the tiles stand under the card of the owner
+            if !phone && tiles().is_empty() { assert!(turn_card(&app)); }
             tiles().last().checked()?.invoke_accessible_default_action();
             slint::platform::update_timers_and_animations();
             assert_eq!(app.get_sheet(), sheet);
@@ -690,13 +714,13 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     app.set_live(true);
     app.set_page(1);
     app.show()?;
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     for width in [360u16, 1280] {
         window.set_size(PhysicalSize::new(u32::from(width), 800));
         if width == 360 { by_id(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); }
         for language in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, language);
-            app.global::<crate::ui::Settings>().set_detailed(true);
+            app.global::<crate::ui::Settings>().set_rail_open(true);
             let action = by_id(&app, "BalanceTools::scan")?;
             let x = action.absolute_position().x;
             assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");
@@ -712,11 +736,12 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
             app.set_search_submitting(true);
         }
     });
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     let offered = || ElementHandle::find_by_accessible_label(&app, "Find coins").count();
     let on_the_page = offered();
     assert!(on_the_page > 0);
     app.set_sheet(16);
+    all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
     assert_eq!(offered(), on_the_page, "the main page alone has it");
     app.set_sheet(0);
@@ -757,10 +782,11 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.set_live(true);
     app.set_identity_made(true);
     app.set_page(1);
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_sheet(16);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
+    all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
     // The checkpoint tools of earlier versions are gone
     for gone in ["Make a starting point", "Choose a comparison point", "Save checkpoint to one file…",
@@ -798,7 +824,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     let path = format!(r"C:\fixture\{}\profile.json", "wallet0".repeat(30));
     app.set_files_path(path.clone().into());
     app.set_guard_path(r"C:\fixture\guard".into());
@@ -811,6 +837,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
             for (sheet, last_id) in [(16, "SettingsSheet::other-copies"), (7, "SecuritySheet::delete-button")] {
                 app.set_sheet(sheet);
                 paint();
+                if sheet == 16 { all_settings(&app)?; paint(); }
                 let panel = by_id(&app, "Sheet::panel")?;
                 let scroll = by_id(&app, "Sheet::body-scroll")?;
                 let contents = by_id(&app, "Sheet::inner")?;
@@ -924,6 +951,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         observed.set(observed.get().saturating_add(1));
         true
     });
+    all_settings(&app)?;
     by_id(&app, "SettingsSheet::tile")?;
     ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").nth(1).checked()?.invoke_accessible_default_action();
     assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Forest));
@@ -954,12 +982,13 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.set_files_path(r"C:\sample\wallet".into());
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_guard_path(r"C:\sample\guard".into());
     // from a conversation the way to the settings is back to the wallet
     for page in [1] {
         app.set_page(page);
         button(&app, "Settings")?.invoke_accessible_default_action();
+    all_settings(&app)?;
         button(&app, "Security")?.invoke_accessible_default_action();
         button(&app, "Check files")?;
         for path in [r"C:\sample\wallet", r"C:\sample\guard"] {
@@ -972,6 +1001,7 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Show the words")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
+    all_settings(&app)?;
         button(&app, "Connection")?.invoke_accessible_default_action();
         for gone in ["Tor bridges", "Nostr relays", "Sync log", "GlauxMail settings"] {
             assert!(button(&app, gone).is_err(), "{gone} is set in the network center");
@@ -1015,8 +1045,9 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
         }
     });
 
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_sheet(16);
+    all_settings(&app)?;
     // the page under the settings has a way named the same: the one of the settings is drawn last
     ElementHandle::find_by_accessible_label(&app, "Connection")
         .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
@@ -1182,13 +1213,15 @@ fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error
     app.set_live(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 1440));
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_checkpoint_export_result("Save cancelled.".into());
     button(&app, "Settings")?.invoke_accessible_default_action();
+    all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
     element(&app, "Save cancelled.", AccessibleRole::Text)?;
     button(&app, "Close")?.invoke_accessible_default_action();
     button(&app, "Settings")?.invoke_accessible_default_action();
+    all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
     element(&app, "Save cancelled.", AccessibleRole::Text)?;
     app.hide()?;
@@ -1207,7 +1240,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.global::<ReleaseNews>().set_version("0.5.2".into());
     app.show()?;
     const WIDTH: usize = 1280;
@@ -1226,6 +1259,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     };
     assert!(has_ink(button(&app, "Update available")?, theme.get_state_ok()));
     button(&app, "Settings")?.invoke_accessible_default_action();
+    all_settings(&app)?;
     button(&app, "Recovery")?.invoke_accessible_default_action();
     app.set_checkpoint_export_result("Checkpoint status".into());
     for (success, color) in [(false, theme.get_warn()), (true, theme.get_accent())] {

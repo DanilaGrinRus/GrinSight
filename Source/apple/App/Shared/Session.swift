@@ -672,13 +672,8 @@ final class Session {
 
     // ----- settings
 
-    /// The detailed view shows everything at once. It switches nothing on or
-    /// off, and both windows keep it in the same line.
-    var detailed: Bool { settings["view"] == "detailed" }
     /// Said to a wallet made a moment ago, until all of it is done or hidden.
     var showsFirstSteps: Bool { isNew && settings["first-steps"] != "hidden" && !(npub != nil && !contacts.isEmpty && !history.payments.isEmpty) }
-    /// Said once to those who come from a version with one view.
-    var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["lang"] != nil) }
 
     /// The owner passes every payment on as a text: nothing is delivered by
     /// the wallet itself, to a contact or over Tor.

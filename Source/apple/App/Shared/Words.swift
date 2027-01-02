@@ -413,8 +413,7 @@ enum Say {
 
     /// One step of a payment. Nobody is named for a confirmation that is done:
     /// the wallet may have given it by itself.
-    static func step(_ step: Payment.Way.Step, detailed: Bool) -> String {
-        let block = detailed ? step.at.map(spaced) : nil
+    static func step(_ step: Payment.Way.Step) -> String {
         let until = step.at.map { Words.date(Date(timeIntervalSince1970: TimeInterval($0)), time: true) }
         switch step.code {
         case "sent": return L("Sent to the recipient")
@@ -434,11 +433,11 @@ enum Say {
         case "going_to_network": return L("Going to the Grin network")
         case "network": return L("The Grin network")
         case "on_its_way": return L("On its way. It usually takes a few minutes")
-        case "in_block": return block.map { L("In block {}", $0) } ?? L("In a block")
+        case "in_block": return L("In a block")
         case "you_replied": return L("You replied to the payment")
         case "sender_confirmed": return L("The sender confirmed the payment")
         case "awaiting_sender": return L("Waiting for the sender to confirm the payment and hand it to the network")
-        case "almost_done": return block.map { L("Almost done · block {}", $0) } ?? L("Almost done")
+        case "almost_done": return L("Almost done")
         default: return L("state unknown")
         }
     }

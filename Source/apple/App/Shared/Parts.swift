@@ -296,3 +296,9 @@ struct WordsGrid: View {
         .privateScreen()
     }
 }
+
+extension View {
+    /// A menu that looks like the buttons beside it. The system's own one draws
+    /// its name in the colour of a light window, unseen on a dark ground.
+    func menuButton() -> some View { menuStyle(.button).buttonStyle(.bordered).fixedSize() }
+}

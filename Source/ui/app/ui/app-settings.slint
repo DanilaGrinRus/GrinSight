@@ -228,25 +228,6 @@ export component SettingsSection inherits Card {
     }
 }
 
-component ViewChoice inherits VerticalLayout {
-    spacing: 6px;
-    title := Heading { text: @tr("Wallet view"); font-size: 14px; font-weight: 700; }
-    Segmented {
-        for detailed[i] in [false, true]: view-option := Segment {
-            row: 0;
-            col: i;
-            min-width: 0px;
-            preferred-width: 0px;
-            horizontal-stretch: 1;
-            wrap-label: true;
-            text: detailed ? @tr("Detailed") : @tr("Simple");
-            accessible-label: title.text + " · " + self.text;
-            selected: Settings.detailed == detailed;
-            clicked => { Settings.detailed = detailed; Settings.view-news = false; Settings.save(); }
-        }
-    }
-    Muted { text: @tr("This changes only what the windows show. No setting is switched on or off."); wrap: word-wrap; font-size: 12px; }
-}
 
 component IdleLockChoice inherits VerticalLayout {
     spacing: 6px;
@@ -366,10 +347,10 @@ export component SettingsSheet inherits Sheet {
         }
         Commands.settings-pane = -1;
     }
-    // The simple view has a page of its own. Whoever came by a search or from
-    // the payments sees the sections, as in the detailed view.
+    // First one short page. Whoever asked for all of them, came by a search or
+    // from the payments sees the sections.
     private property <bool> asked: root.show-payments;
-    private property <bool> full: Settings.detailed || root.asked;
+    private property <bool> full: root.asked;
     private property <SimplePage> page: SimplePage.list;
     private property <bool> direct: !ConnectionCheck.sync-over-tor || ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"
         || (Marketplace.board-enabled && Marketplace.board-route == "direct")
@@ -481,14 +462,13 @@ export component SettingsSheet inherits Sheet {
                 }
                 HorizontalLayout {
                     alignment: center;
-                    simple-detailed := Btn { kind: text; link-arrow: false; text: @tr("Detailed view"); clicked => { Settings.detailed = true; Settings.view-news = false; Settings.save(); } }
+                    all-settings := Btn { kind: text; link-arrow: false; text: @tr("All settings"); clicked => { root.asked = true; } }
                 }
             }
 
             // ── Appearance
             if root.full ? root.category == SettingsCategory.appearance : root.page == SimplePage.colour || root.page == SimplePage.tiles: VerticalLayout {
                 spacing: 16px;
-                if root.full: ViewChoice { }
                 if root.full || root.page == SimplePage.colour: RowGroup {
                     caption: root.full ? @tr("Colour") : "";
                     GridLayout {

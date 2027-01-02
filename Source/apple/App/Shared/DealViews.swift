@@ -85,6 +85,7 @@ struct DealPanel: View {
                     Button(L("Put the terms into the reply")) { say(proposal(deal)) }
                     Button(L("Close the deal")) { Task { await change { try await session.wallet.close(deal) } } }
                 }
+                .menuButton()
                 .fixedSize()
             }
         }

@@ -1,17 +1,17 @@
-import { FormError, Divider, Card, Btn, Heading, Muted, Ask, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, CountBadge, Choice } from "parts.slint";
+import { FormError, Divider, Card, Btn, Heading, Muted, Ask, Icons, IconBtn, BtnKind, Segmented, Segment, ToggleChip, Choice } from "parts.slint";
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 import { ContactRoutes } from "contact-routes.slint";
 
 import { ChatRequests } from "request-state.slint";
-import { Theme, Device, Settings, Glaux, Files, Find, CopyItself, InvoiceFor, Lamps, Pasted } from "theme.slint";
-import { ChatBox, ChatRead, ChatLine, ContactPhraseFeedback } from "pages.slint";
+import { Theme, Device, Settings, Glaux, Files, CopyItself, Lamps, Pasted } from "theme.slint";
+import { ChatLine } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
-import { Marketplace, BackupStatus, BoardStart } from "marketplace.slint";
+import { Marketplace, BackupStatus } from "marketplace.slint";
 import { Contact, SyncRow } from "app-types.slint";
-import { FoldHeading, Toggle } from "app-login.slint";
+import { Toggle } from "app-login.slint";
 import { Trust } from "meet.slint";
 import { WordsFirst } from "words-first.slint";
 
@@ -38,25 +38,15 @@ export component RequisitesCard inherits Card {
     callback open-sync();
     property <bool> copied: false;
     property <bool> key-qr: false;
-    in property <bool> embedded;
     callback dismiss();
-    property <bool> collapsed: !root.public-only && !root.embedded && Settings.requisites-collapsed;
     VerticalLayout {
         alignment: LayoutAlignment.start;
         padding: root.public-only ? 0px : 14px;
         spacing: 6px;
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
-            if root.embedded: Heading { text: @tr("My contact card"); font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
-            if !root.embedded: requisites-heading := FoldHeading {
-                title: @tr("My contact card");
-                title-size: 16px;
-                title-weight: 700;
-                collapsed: root.collapsed;
-                horizontal-stretch: 1;
-                toggle => { Settings.requisites-collapsed = !root.collapsed; Settings.save(); }
-            }
-            if root.embedded: IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.dismiss(); } }
+            Heading { text: @tr("My contact card"); font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
+            IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.dismiss(); } }
             VerticalLayout {
                 alignment: center;
                 requisites-help := Ask {
@@ -64,7 +54,6 @@ export component RequisitesCard inherits Card {
                     text: @tr("Wallet address (grin1): share it to get paid. Copy it or show its QR code.")
                         + "\n\n" + @tr("Message key (npub1): copy it and share it so a contact can save you.")
                         + "\n\n" + @tr("Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step.")
-                        + "\n\n" + @tr("Arrow button: hide or show this block.")
                         + "\n\n" + @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.")
                         + "\n\n" + @tr("Contact payments use the selected Nostr route.")
                         + "\n\n" + @tr("By hand: every payment is a text you pass on yourself.")
@@ -96,7 +85,6 @@ export component RequisitesCard inherits Card {
             copyable: root.address-full != "";
             with-qr: true;
             compact-controls: true;
-            show-groups: !root.collapsed;
             per-row: 4;
         }
         Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
@@ -113,7 +101,7 @@ export component RequisitesCard inherits Card {
                     overflow: elide;
                     wrap: no-wrap;
                 }
-                if root.collapsed || !root.identity-made: message-key-preview := Text {
+                if !root.identity-made: message-key-preview := Text {
                     text: root.phrase != "" ? root.phrase : "—";
                     color: Theme.text;
                     font-size: 13px;
@@ -141,7 +129,7 @@ export component RequisitesCard inherits Card {
                 }
             }
         }
-        if !root.collapsed && root.identity-made: message-key := Text {
+        if root.identity-made: message-key := Text {
             text: root.phrase;
             color: Theme.text;
             font-size: 13px;
@@ -153,8 +141,8 @@ export component RequisitesCard inherits Card {
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
-        // Keep the publish action visible while Nostr connects, except in a folded card.
-        if root.identity-made && (Marketplace.board-available || !root.collapsed): VerticalLayout {
+        // Keep the publish action visible while Nostr connects.
+        if root.identity-made: VerticalLayout {
             spacing: 4px;
             if !Marketplace.board-available: Muted {
                 text: @tr("The board is not reachable yet: waiting for Nostr.");
@@ -188,7 +176,7 @@ export component RequisitesCard inherits Card {
         }
         if !root.public-only: Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
         if !root.public-only: Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        if !root.public-only && !root.collapsed: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
+        if !root.public-only: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
             VerticalLayout {
@@ -220,7 +208,7 @@ export component RequisitesCard inherits Card {
             VerticalLayout {
                 horizontal-stretch: 1;
                 Text { text: @tr("Auto-receive"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                if !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
+                if root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
             }
             VerticalLayout {
                 alignment: center;
@@ -279,245 +267,6 @@ export struct ConversationState {
     sent: bool, key: string, error: string, can-write: bool,
 }
 
-export component ConversationCard inherits Card {
-    in property <length> clip-top;
-    in property <length> clip-bottom;
-    in property <[Contact]> contacts;
-    in property <ConversationState> thread-state;
-    private property <string> chat-key: root.thread-state.key;
-    // the contact whose conversation is shown; -1: none chosen yet - as the
-    // program says, so that a deleted contact is not left chosen
-    in property <int> picked: -1;
-    // why a window for a conversation did not open (O70)
-    in property <string> apart-note;
-    private property <bool> selected: root.picked >= 0 && root.picked < root.contacts.length;
-    property <Contact> current: root.selected ? root.contacts[root.picked] : { name: "", initial: "" };
-    callback open(int);
-    callback pay(int);
-    callback ask-remove(int);
-    callback ask-clear(int);
-    callback apart(int);
-    private property <string> inline-draft;
-    in property <bool> choosing-contact;
-    callback collapse();
-    // A folded draft belongs to its contact, never to the next list slot.
-    in property <bool> has-key;
-    callback make-key();
-    private property <string> folded-key;
-    private property <string> folded-draft;
-    changed chat-key => { if root.chat-key == "" { root.inline-draft = ""; } }
-    function fold-chat() {
-        if !root.thread-state.busy {
-            root.folded-key = root.chat-key;
-            root.folded-draft = root.inline-draft;
-            root.collapse();
-        }
-    }
-    callback edit(int);
-    callback compare(int);
-    callback peer-check-dismiss(int);
-    callback peer-check-compare(int);
-    callback select-contact(int);
-    callback chat-send(string);
-    // An empty conversation only needs one line in the feed.
-    private property <bool> quiet: !root.selected && root.contacts.length > 0;
-    min-height: root.quiet ? 0px : 390px;
-    background: root.quiet ? transparent : Theme.card;
-    border-width: root.quiet ? 0px : 1px;
-    clip: true;
-    VerticalLayout {
-        spacing: 4px;
-        if root.apart-note != "": Text {
-            text: Theme.caution + root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap;
-        }
-        if root.contacts.length == 0: VerticalLayout {
-            vertical-stretch: 1;
-            alignment: center;
-            padding: root.width < 400px ? 12px : 28px;
-            spacing: 12px;
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 52px;
-                    height: 52px;
-                    border-radius: Theme.corner(26px);
-                    background: Theme.veil(0.07);
-                    Icon { x: 14px; y: 14px; sign: Icons.send; size: 24px; tint: Theme.muted; }
-                }
-            }
-            Text { text: @tr("The conversation will be here"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
-            Muted {
-                private property <string> route: Lamps.nostr-tone != 1 || Lamps.nostr-route == ""
-                    ? (Lamps.nostr != "" ? Lamps.nostr : @tr("Unavailable"))
-                    : Lamps.nostr-route == "direct" ? @tr("Direct")
-                    : Lamps.nostr-route == "socks5" ? "SOCKS5" : @tr("via Tor");
-                text: @tr("Add a person, or let people find you.") + "\nNostr · " + self.route;
-                accessible-role: text;
-                accessible-label: self.text;
-                font-size: root.width < 400px ? 13px : 14px;
-                horizontal-alignment: center;
-            }
-            // An empty place says what to do: be found, look who can be found, or add someone
-            if Marketplace.board-available: HorizontalLayout {
-                alignment: center;
-                people-start := BoardStart { width: min(320px, root.width - 32px); has-key: root.has-key; make-key => { root.make-key(); } }
-            }
-            HorizontalLayout {
-                alignment: center;
-                spacing: 8px;
-                first-contact := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
-                if !Device.phone && !Marketplace.board-available && root.width >= 400px: Btn { text: @tr("Address book"); clicked => { root.open(14); } }
-            }
-            if !Device.phone && root.width < 400px && !Marketplace.board-available: HorizontalLayout {
-                alignment: center;
-                narrow-book := Btn { text: @tr("Address book"); clicked => { root.open(14); } }
-            }
-        }
-        if root.selected: Rectangle {
-            min-height: 58px;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 10px;
-                spacing: 7px;
-                VerticalLayout { alignment: center; Avatar { letter: root.current.initial; side: 40px; } }
-                Rectangle {
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    HorizontalLayout {
-                        VerticalLayout {
-                            alignment: center;
-                            horizontal-stretch: 1;
-                            spacing: 2px;
-                            Text {
-                                text: ContactRoutes.complete(root.picked, root.current.checked) && !root.current.mismatch && root.current.phrase != 3 ? root.thread-state.name + " ✓" : root.thread-state.name;
-                                color: Theme.text;
-                                font-size: 16px;
-                                font-weight: 700;
-                                overflow: elide;
-                            }
-                            if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
-                                || root.thread-state.note != "": ContactState { index: root.picked; c: root.current; note: root.thread-state.note; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Icon { sign: "M 5 15 L 12 8 L 19 15"; size: 14px; tint: Theme.muted; }
-                        }
-                    }
-                    fold-chat-name := Rectangle {
-                        border-radius: Theme.corner(8px);
-                        background: hit.has-hover || focus.has-focus ? Theme.wash(0.08) : transparent;
-                        accessible-role: button;
-                        accessible-label: @tr("Collapse {}", root.thread-state.name);
-                        accessible-action-default => { root.fold-chat(); }
-                        focus := FocusScope {
-                            enabled: !root.thread-state.busy;
-                            key-pressed(event) => {
-                                if event.text == " " || event.text == "\n" {
-                                    root.fold-chat();
-                                    return accept;
-                                }
-                                return reject;
-                            }
-                        }
-                        hit := TouchArea {
-                            enabled: !root.thread-state.busy;
-                            mouse-cursor: pointer;
-                            clicked => { root.fold-chat(); }
-                        }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    IconBtn {
-                        sign: Icons.window;
-                        says: @tr("Open the conversation in a window of its own");
-                        enabled: !root.thread-state.busy;
-                        clicked => {
-                            ChatRead.moving-draft = root.inline-draft;
-                            root.apart(root.picked);
-                            ChatRead.moving-draft = "";
-                        }
-                    }
-                }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
-            }
-            menu := PopupWindow {
-                x: parent.width - 270px;
-                y: 58px;
-                width: 256px;
-                Rectangle {
-                    background: Theme.card.mix(Theme.bg, 0.45);
-                    border-radius: Theme.corner(12px);
-                    border-width: 1px;
-                    border-color: Theme.frame;
-                    VerticalLayout {
-                        padding: 6px;
-                        spacing: 4px;
-                        MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(root.picked); } }
-                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase >= 0: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
-                        MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(root.picked); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
-                        Divider {}
-                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { root.ask-clear(root.picked); menu.close(); } }
-                        MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { menu.close(); root.ask-remove(root.picked); } }
-                    }
-                }
-            }
-        }
-        if root.selected: HorizontalLayout {
-            padding-left: 12px; padding-right: 12px; padding-bottom: 6px; spacing: 8px;
-            Btn { size: S; kind: tonal; leading-icon: Icons.outgoing-payment; text: @tr("Send GRIN"); wrap-label: true; elide-label: true;
-                clicked => { root.pay(root.picked); }
-            }
-            Btn { size: S; leading-icon: Icons.ask; text: @tr("Ask for GRIN"); wrap-label: true; elide-label: true;
-                clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); }
-            }
-        }
-        if root.selected && root.current.phrase > 0 && root.current.phrase != 2: VerticalLayout {
-            padding-left: 18px;
-            padding-right: 14px;
-            padding-bottom: 7px;
-            ContactPhraseFeedback { phrase: root.current.phrase; }
-        }
-        if root.selected: Divider {}
-        if root.selected: HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 12px;
-            padding: 14px;
-            padding-top: 8px;
-            ChatBox {
-                channel-index: root.selected ? root.picked : -1;
-                channel(i) => { root.select-contact(i); }
-                clip-top: root.clip-top;
-                clip-bottom: root.clip-bottom;
-                vertical-stretch: 1;
-                horizontal-stretch: 1;
-                min-width: 0px;
-                draft-key: root.chat-key;
-                draft <=> root.inline-draft;
-                can-read: !root.choosing-contact;
-                init => {
-                    if root.folded-key != "" && root.folded-key == root.chat-key {
-                        self.take-draft(root.folded-draft);
-                    }
-                    root.folded-key = "";
-                    root.folded-draft = "";
-                }
-                name: root.thread-state.name;
-                lines: root.thread-state.lines;
-                busy: root.thread-state.busy;
-                sent: root.thread-state.sent;
-                error: root.thread-state.error;
-                can-write: root.thread-state.can-write;
-                peer-check-hint: root.current.peer-check-hint && !root.current.checked;
-                peer-check-dismiss => { root.peer-check-dismiss(root.picked); }
-                peer-check-compare => { root.peer-check-compare(root.picked); }
-                send(t) => { root.chat-send(t); }
-            }
-        }
-    }
-}
 
 // O63: every contact, the mark of those the owner has paid, deleting one
 // or all, and adding many at once: keys one a line, addresses one a line,

@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: tr\n"
 
-msgid "With contacts"
-msgstr "Kişilerle"
-
 msgid "Payment details"
 msgstr "Ödeme ayrıntıları"
 
@@ -155,9 +152,6 @@ msgstr "Kilit açıldıktan sonra cüzdan parasını zincirde kendisi bulur; bu 
 
 msgid "All"
 msgstr "Tümü"
-
-msgid "All contacts"
-msgstr "Tüm kişiler"
 
 msgid "All payments"
 msgstr "Tüm ödemeler"
@@ -973,9 +967,6 @@ msgstr "Seçilen çıktılardan biri artık cüzdanda değil: listeyi yeniden a�
 msgid "Only digits and one point or comma in an amount"
 msgstr "Tutarda yalnızca rakamlar ve tek bir nokta veya virgül olabilir"
 
-msgid "Open the conversation in a window of its own"
-msgstr "Sohbeti ayrı bir pencerede aç"
-
 msgid "Options"
 msgstr "Seçenekler"
 
@@ -1373,9 +1364,6 @@ msgstr "Seçilen çıktılar tutara ve ücretine yetmiyor: daha fazlasını seç
 #. runtime
 msgid "The connection to the wallet at this address was lost"
 msgstr "Bu adresteki cüzdanla bağlantı koptu"
-
-msgid "The conversation will be here"
-msgstr "Sohbet burada olacak"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "Bu kişiyle sohbet de silinir. Ödemeler, ödemeler listesinde kalır."
@@ -2152,9 +2140,6 @@ msgstr "{} GRIN gönderdiniz"
 
 msgid "Your recovery words"
 msgstr "Kurtarma kelimeleriniz"
-
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "Adresiniz. Cüzdan açıkken bu adrese Tor üzerinden gönderilen ödeme kendiliğinden gelir; gönderen, ödeme kanıtı için de bu adresi belirtebilir."
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
@@ -4830,9 +4815,6 @@ msgstr "Yayımlandı: bir röle doğruladı."
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "Kart düğmesi: kartvizitiniz; adınızı, cüzdan adresinizi ve mesaj anahtarınızı içeren tek bir bağlantı veya QR kodu. Açan kişi sizi tek adımda kişilerine kaydedebilir."
 
-msgid "Arrow button: hide or show this block."
-msgstr "Ok düğmesi: bu bölümü gizler veya gösterir."
-
 msgid "Chain checked"
 msgstr "Zincir kontrol edildi"
 
@@ -6388,9 +6370,6 @@ msgstr "Tümü ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "İlanlarınıza gelen yanıt: {}"
-
-msgid "No new replies to your listings"
-msgstr "İlanlarınıza yeni yanıt yok"
 
 msgid "Open wallet {}"
 msgstr "Cüzdanı aç: {}"
@@ -10286,10 +10265,6 @@ msgid "The Grin network"
 msgstr "Grin ağı"
 
 #. runtime
-msgid "In block {}"
-msgstr "Blok: {}"
-
-#. runtime
 msgid "On its way. It usually takes a few minutes"
 msgstr "Yolda. Genellikle birkaç dakika sürer"
 
@@ -10308,12 +10283,6 @@ msgstr "Siz veya cüzdan ödemeye izin verene kadar iptal edebilirsiniz."
 #. runtime
 msgid "This payment can no longer be cancelled."
 msgstr "Bu ödeme artık iptal edilemez."
-
-msgid "You can pay and receive."
-msgstr "Ödeme yapabilir ve alabilirsiniz."
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "Ödeme yapabilir ve alabilirsiniz. Bakmanız gereken bir şey var: “Sorunlar” bölümünü açın."
 
 msgid "Grin network"
 msgstr "Grin ağı"
@@ -10378,10 +10347,6 @@ msgstr "Gönderen ödemeye izin verdi"
 #. runtime
 msgid "Almost done"
 msgstr "Neredeyse tamam"
-
-#. runtime
-msgid "Almost done · block {}"
-msgstr "Neredeyse tamam · blok {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11678,14 +11643,8 @@ msgstr "Diğer yolları gizle"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "Kart, kişinizden gelen bir bağlantıdır. QR kodu da onu açar: telefon kamerasıyla tarayın."
 
-msgid "See all published contacts"
-msgstr "Yayımlanan tüm kişileri gör"
-
 msgid "Add a person, or let people find you."
 msgstr "Birini ekleyin ya da insanların sizi bulmasını sağlayın."
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "İnsanlar sizi adınızla bulup yazabilir. Anahtarınız ve adresiniz yayımlanmaz."
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "İlan panosunun Tor olmadan çalışması için izniniz gerekiyor: röleleri IP adresinizi görür. Bağlantı merkezinde izin verebilirsiniz."
@@ -11698,19 +11657,6 @@ msgstr "İlan panosu ve borsa açıksa onlar da doğrudan bağlanır ve IP adres
 
 msgid "always on"
 msgstr "her zaman görünür"
-
-#. runtime
-msgid "Wallet view"
-msgstr "Cüzdan görünümü"
-
-msgid "Simple"
-msgstr "Basit"
-
-msgid "Detailed"
-msgstr "Ayrıntılı"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "Yalnızca pencerelerde görünenler değişir. Hiçbir ayar açılmaz veya kapatılmaz."
 
 #. runtime
 msgid "simple or detailed"
@@ -11746,12 +11692,6 @@ msgstr "Bu kişi IP adresinizi görebilir."
 msgid "Send this one over Tor"
 msgstr "Bunu Tor ile gönder"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "Cüzdan artık daha sade. Önceki her şey ayrıntılı görünümde."
-
-msgid "Bring back the detailed view"
-msgstr "Ayrıntılı görünüme dön"
-
 msgid "Fix it"
 msgstr "Düzelt"
 
@@ -11766,9 +11706,6 @@ msgstr "Tema"
 
 msgid "Changed by you"
 msgstr "Sizin değiştirdikleriniz"
-
-msgid "Detailed view"
-msgstr "Ayrıntılı görünüm"
 
 msgid "Ready in {}"
 msgstr "Hazır: {}"
@@ -12966,12 +12903,6 @@ msgstr "Yazmak veya ödemek için soldan bir kişi seçin."
 msgid "Save a copy of the wallet"
 msgstr "Cüzdanın kopyasını kaydet"
 
-msgid "Show everything"
-msgstr "Her şeyi göster"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "Bağlantı, filtreler, paralar ve diğer ayrıntılar"
-
 msgid "People can find me by name"
 msgstr "Beni adımla bulabilirler"
 
@@ -13489,3 +13420,9 @@ msgstr "Cüzdanda sizi bekleyen bir şey var"
 #. runtime
 msgid "New message in the wallet"
 msgstr "Cüzdanda yeni bir mesaj var"
+
+msgid "More buttons here"
+msgstr "Burada daha çok düğme"
+
+msgid "Fewer buttons here"
+msgstr "Burada daha az düğme"

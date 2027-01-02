@@ -275,14 +275,7 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     use crate::checked::Checked;
     let app = crate::APP_SLINT.replace("\r\n", "\n");
     let pages = include_str!("../../ui/pages.slint");
-    let panel = app.get(app.find("component ConversationCard").unwrap_or(0)..).unwrap_or_default();
-    let panel = panel.get(..panel.find("\n}\n").unwrap_or(panel.len())).unwrap_or_default();
-    for sign in ["@tr(\"Send GRIN\")", "Icons.edit; text: @tr(\"Change the contact's details\")", "Icons.trash; text: @tr(\"Delete the contact…\")"] {
-        assert!(panel.contains(sign), "{sign}");
-    }
-    assert!(!panel.contains("Sign {"), "the five signs of O63 are gone");
-    assert!(panel.contains("menu := PopupWindow") && pages.contains("menu := PopupWindow"));
-    assert!(!panel.contains("root.remove("), "a contact is never deleted without the window");
+    assert!(pages.contains("menu := PopupWindow"));
     assert!(app.contains("root.remove-asking >= 0 && root.remove-asking < root.contacts.length: Rectangle"));
     assert_eq!(app.matches("ask-remove(i) => { root.remove-asking = i; }").count(), 1, "the main screen asks in the window");
     assert!(!app.contains("ask-remove(i) => { root.contact-remove"));
@@ -382,7 +375,6 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     commands.set_text("pay Alice 1".into());
     commands.set_open(true);
     commands.set_invoice_amount("1".into());
-    app.set_flow_kind(2);
     app.set_all_ops(model(vec![OpLine::default()]));
     app.set_op_detail(0);
     with(|f| {
@@ -403,7 +395,6 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     assert!(begin_lock(Some(&app)).is_none());
     assert!(!commands.get_open());
     assert!(commands.get_text().is_empty() && commands.get_invoice_amount().is_empty());
-    assert_eq!(app.get_flow_kind(), 0);
     assert_eq!(app.get_op_detail(), -1);
     assert_eq!(app.get_all_ops().row_count(), 0);
     assert_eq!(activity.get_open(), -1);

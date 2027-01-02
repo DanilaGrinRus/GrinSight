@@ -193,10 +193,10 @@ export component MeetSheet inherits Sheet {
         if Marketplace.board-available && !Marketplace.board-enabled: Btn {
             size: BtnSize.S; kind: BtnKind.text; text: @tr("Find new people on the board"); clicked => { Meet.board(); }
         }
-        if Settings.detailed: Btn {
+        Btn {
             size: BtnSize.S; kind: BtnKind.text; text: @tr("Other ways"); clicked => { Meet.other(); }
         }
-        if Settings.detailed: way-everyone := Way {
+        way-everyone := Way {
             sign: Icons.announce; label: @tr("A card for everyone"); note: @tr("For a website or the board. You let in each person yourself.");
             clicked => { Meet.everyone(); }
         }

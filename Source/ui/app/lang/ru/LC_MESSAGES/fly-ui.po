@@ -429,9 +429,6 @@ msgstr "Платёж уйдёт через Tor прямо кошельку по 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
 msgstr "Текст вы передаёте сами и вставляете ответ. Счёт оплачивается из «Получить»: вставьте его текст там."
 
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
-
 msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."
 msgstr "Жду ответа кошелька по этому адресу — до двух минут. Окно подтверждения откроется само."
 
@@ -669,9 +666,6 @@ msgstr "QR-код в файл"
 msgid "Conversation"
 msgstr "Переписка"
 
-msgid "Open the conversation in a window of its own"
-msgstr "Открыть переписку в отдельном окне"
-
 msgid "Add"
 msgstr "Добавить"
 
@@ -704,9 +698,6 @@ msgstr "Удалить"
 
 msgid "No"
 msgstr "Нет"
-
-msgid "All contacts"
-msgstr "Все контакты"
 
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Чтобы запросить GRIN, передайте счёт плательщику. Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
@@ -779,9 +770,6 @@ msgstr "Отправить GRIN контакту"
 
 msgid "Change the contact's details"
 msgstr "Изменить данные контакта"
-
-msgid "The conversation will be here"
-msgstr "Здесь будет переписка"
 
 msgid "Choose a contact"
 msgstr "Выберите контакт"
@@ -1998,9 +1986,6 @@ msgstr "Опубликовано: релей подтвердил приём."
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "Кнопка с карточкой: ваша визитка — одна ссылка или QR-код с вашим именем, адресом кошелька и ключом сообщений. Кто её откроет, сохранит вас в контакты одним шагом."
 
-msgid "Arrow button: hide or show this block."
-msgstr "Кнопка со стрелкой: свернуть или развернуть этот блок."
-
 msgid "Chain checked"
 msgstr "Цепь проверена"
 
@@ -2098,9 +2083,6 @@ msgstr "Синхронизировать цепочку Grin тоже через
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
-
-msgid "With contacts"
-msgstr "С контактами"
 
 msgid "Payment details"
 msgstr "Подробности операции"
@@ -2947,9 +2929,6 @@ msgstr "Все ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "Отклики на ваши объявления: {}"
-
-msgid "No new replies to your listings"
-msgstr "Новых откликов на объявления нет"
 
 msgid "Open wallet {}"
 msgstr "Открыть кошелёк {}"
@@ -5279,12 +5258,6 @@ msgstr "Есть неполадки"
 msgid "Progress"
 msgstr "Ход платежа"
 
-msgid "You can pay and receive."
-msgstr "Платить и получать можно."
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "Платить и получать можно. Кое-что требует внимания: откройте «Неполадки»."
-
 msgid "Grin network"
 msgstr "Сеть Grin"
 
@@ -6071,14 +6044,8 @@ msgstr "Скрыть другие способы"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "Визитка — это ссылка от вашего контакта. QR-код тоже подойдёт: наведите на него камеру телефона."
 
-msgid "See all published contacts"
-msgstr "Посмотреть все опубликованные контакты"
-
 msgid "Add a person, or let people find you."
 msgstr "Добавьте человека или дайте людям найти вас."
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "Люди найдут вас по имени и напишут. Ключ и адрес не публикуются."
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "Доске нужно ваше согласие на работу без Tor: её релеи увидят ваш IP. Разрешить можно в центре связи."
@@ -6091,18 +6058,6 @@ msgstr "Доска и биржа, если они включены, тоже б�
 
 msgid "always on"
 msgstr "всегда"
-
-msgid "Wallet view"
-msgstr "Вид кошелька"
-
-msgid "Simple"
-msgstr "Простой"
-
-msgid "Detailed"
-msgstr "Подробный"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "Меняется только то, что видно в окнах. Ни одна настройка не включается и не выключается."
 
 msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
 msgstr "Без Tor платежи на адрес не приходят. Можно запросить GRIN у контакта."
@@ -6134,12 +6089,6 @@ msgstr "Этот контакт может увидеть ваш IP-адрес."
 msgid "Send this one over Tor"
 msgstr "Отправить этот через Tor"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "Кошелёк стал проще. Все подробности — в подробном виде."
-
-msgid "Bring back the detailed view"
-msgstr "Вернуть подробный"
-
 msgid "Fix it"
 msgstr "Исправить"
 
@@ -6154,9 +6103,6 @@ msgstr "Тема"
 
 msgid "Changed by you"
 msgstr "Вы изменили"
-
-msgid "Detailed view"
-msgstr "Подробный вид"
 
 msgid "Ready in {}"
 msgstr "Готово за {}"
@@ -6848,12 +6794,6 @@ msgstr "Выберите человека слева, чтобы написат�
 msgid "Save a copy of the wallet"
 msgstr "Сохранить копию кошелька"
 
-msgid "Show everything"
-msgstr "Показать всё"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "Связь, фильтры, монеты и другие подробности"
-
 msgid "People can find me by name"
 msgstr "Меня можно найти по имени"
 
@@ -7360,3 +7300,12 @@ msgstr "В кошельке что-то ждёт вас"
 
 msgid "New message in the wallet"
 msgstr "В кошельке новое сообщение"
+
+msgid "More buttons here"
+msgstr "Больше кнопок здесь"
+
+msgid "Fewer buttons here"
+msgstr "Меньше кнопок здесь"
+
+msgid "All settings"
+msgstr "Все настройки"

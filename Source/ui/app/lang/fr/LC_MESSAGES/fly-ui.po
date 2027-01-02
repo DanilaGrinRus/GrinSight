@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: fr\n"
 
-msgid "With contacts"
-msgstr "Avec des contacts"
-
 msgid "Payment details"
 msgstr "Détails du paiement"
 
@@ -155,9 +152,6 @@ msgstr "Après le déverrouillage, le portefeuille trouve son argent dans la cha
 
 msgid "All"
 msgstr "Tout"
-
-msgid "All contacts"
-msgstr "Tous les contacts"
 
 msgid "All payments"
 msgstr "Tous les paiements"
@@ -973,9 +967,6 @@ msgstr "Une des sorties choisies n'est plus dans le portefeuille : rouvrez la li
 msgid "Only digits and one point or comma in an amount"
 msgstr "Seulement des chiffres et un point ou une virgule dans un montant"
 
-msgid "Open the conversation in a window of its own"
-msgstr "Ouvrir la conversation dans sa propre fenêtre"
-
 msgid "Options"
 msgstr "Options"
 
@@ -1373,9 +1364,6 @@ msgstr "Les sorties choisies ne couvrent pas le montant et les frais. Choisissez
 #. runtime
 msgid "The connection to the wallet at this address was lost"
 msgstr "La connexion au portefeuille à cette adresse a été perdue"
-
-msgid "The conversation will be here"
-msgstr "La conversation apparaîtra ici"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "La conversation avec ce contact est également supprimée. Les paiements restent dans la liste des paiements."
@@ -2152,9 +2140,6 @@ msgstr "Vous avez envoyé {} GRIN"
 
 msgid "Your recovery words"
 msgstr "Vos mots de récupération"
-
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "Votre adresse. Un paiement envoyé via Tor à cette adresse arrive tout seul tant que le portefeuille est ouvert ; un expéditeur peut aussi l’indiquer pour une preuve de paiement."
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
@@ -4830,9 +4815,6 @@ msgstr "Publiée : un relais l’a confirmée."
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "Bouton carte : votre carte de contact, un lien ou un code QR avec votre nom, l’adresse du portefeuille et la clé de messagerie. Qui l’ouvre vous enregistre comme contact en une étape."
 
-msgid "Arrow button: hide or show this block."
-msgstr "Bouton flèche : masquer ou afficher ce bloc."
-
 msgid "Chain checked"
 msgstr "Chaîne vérifiée"
 
@@ -6388,9 +6370,6 @@ msgstr "Tout ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "Réponses à vos annonces : {}"
-
-msgid "No new replies to your listings"
-msgstr "Aucune nouvelle réponse à vos annonces"
 
 msgid "Open wallet {}"
 msgstr "Ouvrir le portefeuille {}"
@@ -10286,10 +10265,6 @@ msgid "The Grin network"
 msgstr "Réseau Grin"
 
 #. runtime
-msgid "In block {}"
-msgstr "Dans le bloc {}"
-
-#. runtime
 msgid "On its way. It usually takes a few minutes"
 msgstr "En route. Cela prend généralement quelques minutes"
 
@@ -10308,12 +10283,6 @@ msgstr "Tant que ni vous ni le portefeuille n’avez validé le paiement, vous p
 #. runtime
 msgid "This payment can no longer be cancelled."
 msgstr "Ce paiement ne peut plus être annulé."
-
-msgid "You can pay and receive."
-msgstr "Vous pouvez payer et recevoir."
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "Vous pouvez payer et recevoir. Un point demande votre attention : ouvrez Problèmes."
 
 msgid "Grin network"
 msgstr "Réseau Grin"
@@ -10378,10 +10347,6 @@ msgstr "L’expéditeur a validé le paiement"
 #. runtime
 msgid "Almost done"
 msgstr "Presque terminé"
-
-#. runtime
-msgid "Almost done · block {}"
-msgstr "Presque terminé · bloc {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11678,14 +11643,8 @@ msgstr "Masquer les autres moyens"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "La carte est un lien envoyé par votre contact. Un code QR l’ouvre aussi : scannez-le avec l’appareil photo du téléphone."
 
-msgid "See all published contacts"
-msgstr "Voir tous les contacts publiés"
-
 msgid "Add a person, or let people find you."
 msgstr "Ajoutez quelqu’un ou laissez-vous trouver."
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "On vous trouvera par votre nom et on vous écrira. Votre clé et votre adresse ne sont pas publiées."
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "Les annonces ont besoin de votre accord pour fonctionner sans Tor : leurs relais verront votre IP. Autorisez-le dans le Centre réseau."
@@ -11698,19 +11657,6 @@ msgstr "Les annonces et la plateforme d’échange, si elles sont activées, se 
 
 msgid "always on"
 msgstr "toujours affiché"
-
-#. runtime
-msgid "Wallet view"
-msgstr "Affichage du portefeuille"
-
-msgid "Simple"
-msgstr "Simple"
-
-msgid "Detailed"
-msgstr "Détaillé"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "Cela change seulement ce que montrent les fenêtres. Aucun réglage n’est activé ni désactivé."
 
 #. runtime
 msgid "simple or detailed"
@@ -11746,12 +11692,6 @@ msgstr "Ce contact peut voir votre adresse IP."
 msgid "Send this one over Tor"
 msgstr "Envoyer celui-ci par Tor"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "Le portefeuille est plus simple. Tout ce qu’il avait se trouve dans la vue détaillée."
-
-msgid "Bring back the detailed view"
-msgstr "Revenir à la vue détaillée"
-
 msgid "Fix it"
 msgstr "Corriger"
 
@@ -11766,9 +11706,6 @@ msgstr "Thème"
 
 msgid "Changed by you"
 msgstr "Modifié par vous"
-
-msgid "Detailed view"
-msgstr "Vue détaillée"
 
 msgid "Ready in {}"
 msgstr "Prêt en {}"
@@ -12966,12 +12903,6 @@ msgstr "Choisissez une personne à gauche pour lui écrire ou la payer."
 msgid "Save a copy of the wallet"
 msgstr "Enregistrer une copie du portefeuille"
 
-msgid "Show everything"
-msgstr "Tout afficher"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "Connexion, filtres, pièces et autres détails"
-
 msgid "People can find me by name"
 msgstr "On peut me trouver par mon nom"
 
@@ -13489,3 +13420,9 @@ msgstr "Quelque chose vous attend dans le portefeuille"
 #. runtime
 msgid "New message in the wallet"
 msgstr "Nouveau message dans le portefeuille"
+
+msgid "More buttons here"
+msgstr "Plus de boutons ici"
+
+msgid "Fewer buttons here"
+msgstr "Moins de boutons ici"

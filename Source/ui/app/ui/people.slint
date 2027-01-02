@@ -6,7 +6,7 @@ import { Btn, IconBtn, Icon, Icons, Heading, Muted, RowKeys } from "parts.slint"
 import { HiveBackdrop, HiveCell, HiveSigns } from "hive.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
-import { ChatBox, ChatLine } from "pages.slint";
+import { ContactPhraseFeedback, ChatBox, ChatLine } from "pages.slint";
 import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups } from "groups.slint";
 import { ChatRequests } from "request-state.slint";
@@ -209,6 +209,9 @@ export component PeoplePage inherits Rectangle {
     in property <string> chat-key;
     in property <string> chat-name;
     in property <string> chat-note;
+    // why a window for a conversation did not open (O70)
+    in property <string> apart-note;
+    private property <int> talking-phrase: root.current >= 0 && root.current < root.contacts.length ? root.contacts[root.current].phrase : 0;
     in property <[ChatLine]> lines;
     in property <bool> busy;
     in property <bool> sent;
@@ -369,8 +372,11 @@ export component PeoplePage inherits Rectangle {
                     }
                     chat-pay := Btn { text: root.width < 420px ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); kind: tonal; size: S; leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.current); } }
                     if !root.compact: Btn { size: S; text: "↗"; accessible-label: @tr("Open in a separate window"); clicked => { root.apart(root.current); } }
-                    Btn { size: S; text: "…"; accessible-label: @tr("More"); clicked => { root.menu(root.current); } }
+                    chat-menu := Btn { size: S; text: "…"; accessible-label: @tr("More"); clicked => { root.menu(root.current); } }
                 }
+                // a code that does not match is a warning about who this is: never left out
+                if root.talking-phrase > 0 && root.talking-phrase != 2: ContactPhraseFeedback { phrase: root.talking-phrase; }
+                if root.apart-note != "": Text { text: Theme.caution + root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
                 if root.chat-note != "": Muted { text: root.chat-note; overflow: elide; }
                 for payment in root.payments: VerticalLayout {
                     if payment.peer-key == root.chat-key: ScrollView {

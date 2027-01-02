@@ -32,7 +32,6 @@ fly-ui-part-centerroutes = { path = "../part-centerroutes" }
 fly-ui-part-centerrow = { path = "../part-centerrow" }
 fly-ui-part-centertab = { path = "../part-centertab" }
 fly-ui-part-centertitle = { path = "../part-centertitle" }
-fly-ui-part-chatbox = { path = "../part-chatbox" }
 fly-ui-part-commandrow = { path = "../part-commandrow" }
 fly-ui-part-decisionlist = { path = "../part-decisionlist" }
 fly-ui-part-fact = { path = "../part-fact" }

@@ -48,12 +48,12 @@ struct MainView: View {
             List(selection: $session.page) {
                 // what is used every day, the market, and what is set once
                 ForEach([[Page.home, .payments, .people], [.board, .exchange, .till, .payouts], [.connection, .copies, .settings]], id: \.self) { part in
-                    Section {
-                        ForEach(part.filter { session.pages.contains($0) }) { page in
-                            Label(page.title, systemImage: page.symbol)
-                                .badge(page == .people ? session.unreadTotal + session.groups.unread : page == .board ? Int(clamping: session.boardUnseen) : 0)
-                                .tag(page)
-                        }
+                    // a line between the parts: a section without a name leaves an arrow that folds nothing
+                    if part.first != .home, part.contains(where: { session.pages.contains($0) }) { Divider().padding(.vertical, 4).selectionDisabled() }
+                    ForEach(part.filter { session.pages.contains($0) }) { page in
+                        Label(page.title, systemImage: page.symbol).font(.body).padding(.vertical, 5)
+                            .badge(page == .people ? session.unreadTotal + session.groups.unread : page == .board ? Int(clamping: session.boardUnseen) : 0)
+                            .tag(page)
                     }
                 }
             }
@@ -95,7 +95,7 @@ struct MainView: View {
     private var foot: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let others = model.others, !others.isEmpty {
-                Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.accessibilityLabel(L("Wallet"))
+                Menu(model.currentTitle) { ForEach(others) { slot in Button(model.title(slot)) { switching = slot } } }.menuButton().accessibilityLabel(L("Wallet"))
             } else { Text(model.currentTitle).font(.callout.bold()).lineLimit(1) }
             if session.network == .test { Text(verbatim: "Testnet").font(.caption).foregroundStyle(Paint.warn) }
             HStack(spacing: 12) {
@@ -231,7 +231,6 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 20) {
                 UpdateLine()
                 if session.connection?.isPending == true || (session.connection?.isDirect == false && session.tor.speaks) { SetupCard() }
-                if session.viewIsNew { viewNews }
                 balance
                 cells
                 finder
@@ -313,17 +312,6 @@ struct HomeView: View {
         }
     }
 
-    private var viewNews: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("The wallet is simpler now. Everything it had is in the detailed view.")).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button(L("Bring back the detailed view")) { session.save("view", "detailed") }
-                    Button(L("Got it")) { session.save("view", "simple") }
-                }
-            }
-        }
-    }
 
     private func amount(_ money: Home.Balance?) -> some View {
         let covered = model.concealed && money?.visible == true
@@ -344,7 +332,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 6) {
             let money = session.home.balance
             HStack(spacing: 12) {
-                if let money, money.visible, money.hasParts, !session.detailed, !model.concealed {
+                if let money, money.visible, money.hasParts, !model.concealed {
                     Button { partsOpen.toggle() } label: {
                         HStack(spacing: 8) {
                             amount(money)
@@ -372,7 +360,7 @@ struct HomeView: View {
                 if !money.current && !session.home.calm, let block = session.home.block {
                     Hint(L("Last recorded at block {}", spaced(block)))
                 }
-                if !model.concealed, session.detailed || partsOpen {
+                if !model.concealed, partsOpen {
                     if let reserved = money.reservedText {
                         Line(L("in reserve"), reserved + " GRIN")
                         Hint(L("Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."))

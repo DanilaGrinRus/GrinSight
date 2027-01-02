@@ -119,6 +119,7 @@ struct LoginView: View {
                     Button(L("Another wallet")) { Task { await model.addWallet() } }
                 }
             }
+            .menuButton()
             .disabled(model.busy)
             .accessibilityLabel(L("Wallet"))
         }

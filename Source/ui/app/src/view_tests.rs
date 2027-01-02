@@ -4,55 +4,22 @@ use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle, Model};
 use std::{cell::Cell, rc::Rc};
 
+/// What is unfolded belongs to this window: a copy of the settings does not carry
+/// it, and one made when there were two views is still taken.
 #[test]
-fn the_view_is_kept_and_changes_no_other_setting() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::the_view_is_kept_and_changes_no_other_setting");
-    let window = crate::keys_tests::window()?;
+fn a_copy_of_the_settings_says_nothing_of_the_open_parts() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::a_copy_of_the_settings_says_nothing_of_the_open_parts");
+    let _window = crate::keys_tests::window()?;
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("ui.txt");
     let app = App::new()?;
-    crate::wire_settings(&app, Some(path.clone()));
+    crate::wire_settings(&app, Some(dir.path().join("ui.txt")));
     let settings = app.global::<Settings>();
-    assert!(!settings.get_detailed(), "a new wallet starts with the simple view");
-    app.set_page(1);
-    app.set_sheet(16);
-    app.show()?;
-    let press = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
-        window.set_size(slint::PhysicalSize::new(360, 800));
-        crate::keys_tests::draw(&window);
-        // from the simple page the detailed view is one press away
-        if let Some(way) = ElementHandle::find_by_element_id(&app, "SettingsSheet::simple-detailed").next() {
-            assert_eq!(name, "Detailed");
-            way.invoke_accessible_default_action();
-            return Ok(());
-        }
-        let option = ElementHandle::find_by_element_id(&app, "ViewChoice::view-option")
-            .find(|it| it.accessible_label().is_some_and(|label| label.ends_with(name))).ok_or("no such view")?;
-        assert!(option.size().height >= 36., "{name}");
-        option.invoke_accessible_default_action();
-        Ok(())
-    };
-    let before = crate::ui_preferences(&app);
-    for (name, word) in [("Detailed", "detailed"), ("Simple", "simple"), ("Detailed", "detailed")] {
-        press(name)?;
-        assert_eq!(app.get_sheet(), 16, "the window stays open");
-        let mut now = crate::ui_preferences(&app);
-        assert_eq!(now.insert("view", "simple".into()).as_deref(), Some(word));
-        assert_eq!(now, before, "nothing but the view changes");
-        assert_eq!(crate::read_ui_preferences(&path)?.get("view").map(String::as_str), Some(word));
-        // versions up to 0.6.5 refuse a copy with a line they do not know
-        assert!(crate::backup_settings(&app).iter().all(|line| !line.starts_with("view=")));
-    }
-    let again = App::new()?;
-    crate::wire_settings(&again, Some(path.clone()));
-    assert!(again.global::<Settings>().get_detailed(), "kept for the next start");
-    assert_eq!(crate::restore_settings(&again, &["view=simple".into()]), 1);
-    assert!(!again.global::<Settings>().get_detailed());
-    assert_eq!(crate::restore_settings(&again, &["view=other".into()]), 0);
-    crate::live::wire_commands(&again);
-    let found = again.global::<Commands>().invoke_search("detailed".into());
-    assert_eq!(found.row_data(0).map(|hit| hit.id.to_string()).as_deref(), Some("view"));
-    app.hide()?;
+    assert!(!settings.get_rail_open() && !settings.get_side_open(), "a new wallet starts with both folded");
+    settings.set_rail_open(true);
+    settings.set_side_open(true);
+    assert!(crate::backup_settings(&app).iter().all(|line| !["view=", "rail=", "side="].iter().any(|word| line.starts_with(word))));
+    assert_eq!(crate::restore_settings(&app, &["view=simple".into()]), 1);
+    assert_eq!(crate::restore_settings(&app, &["view=other".into()]), 0);
     Ok(())
 }
 
@@ -126,14 +93,6 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
             press("My address")?;
             assert!(has("Copy the address"));
         }
-        // the choice of the view while the window is open changes nothing in it
-        press("Payment text")?;
-        app.global::<Settings>().set_detailed(true);
-        crate::keys_tests::draw(&window);
-        crate::package01_tests::button(&app, "Read payment text")?;
-        app.global::<Settings>().set_detailed(false);
-        crate::keys_tests::draw(&window);
-        crate::package01_tests::button(&app, "Read payment text")?;
         app.set_sheet(0);
         crate::keys_tests::draw(&window);
     }
@@ -197,7 +156,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
     };
     for width in [360u32, 1280] {
         window.set_size(slint::PhysicalSize::new(width, 900));
-        settings.set_detailed(false);
+        settings.set_rail_open(false);
         money.set_concealed(false);
         money.set_parts_open(false);
         crate::live::show_money(&app, Some((7_500_000_000, 2_000_000_000, 0, 0, false)));
@@ -229,14 +188,11 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
         crate::keys_tests::draw(&window);
         assert!(!shows("in reserve 2") && toggle().is_none(), "{width}: the eye hides the opened lines too");
         money.set_concealed(false);
-        settings.set_detailed(true);
-        crate::keys_tests::draw(&window);
-        assert!(shows("in reserve") && toggle().is_none(), "{width}: the detailed view shows it at once");
         if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
             for (tint, language, detailed, open) in [(Tint::Aurora, "ru", false, false), (Tint::Aurora, "ru", false, true), (Tint::Day, "de", false, true), (Tint::Aurora, "ru", true, false)] {
                 app.global::<Theme>().set_tint(tint);
                 crate::set_language(&app, language);
-                settings.set_detailed(detailed);
+                settings.set_rail_open(detailed);
                 money.set_parts_open(open);
                 crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("main-{language}-{width}-{detailed}-{open}.bmp")))?;
             }
@@ -244,7 +200,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
             crate::set_language(&app, "en");
         }
         // without a reserve there is nothing to open
-        settings.set_detailed(false);
+        settings.set_rail_open(false);
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         crate::keys_tests::draw(&window);
         assert!(toggle().is_none());
@@ -370,12 +326,11 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
     Ok(())
 }
 
-/// The simple settings are one page: it fits without scrolling, every row
+/// The settings open as one page: it fits without scrolling, every row
 /// leads somewhere, and a setting the owner has changed stays in sight.
-/// Those who come from a version with one view are told once, in a line.
 #[test]
-fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::simple_settings_are_one_page_and_the_change_is_said_once");
+fn settings_open_as_one_page() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::settings_open_as_one_page");
     let window = crate::keys_tests::window()?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("ui.txt");
@@ -394,7 +349,6 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
         app.global::<crate::ui::Device>().set_phone(width == 360);
         window.set_size(slint::PhysicalSize::new(width, height));
         crate::keys_tests::draw(&window);
-        assert!(by_id("ViewNews::view-back").is_some(), "{width}: said after the update");
         for language in ["en", "ru", "de", "fr", "zh", "ko", "ja", "tr", "es"] {
             crate::set_language(&app, language);
             app.set_sheet(16);
@@ -440,10 +394,9 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
         crate::keys_tests::draw(&window);
         assert!(shows("Always send by hand"), "{width}: a changed setting stays in sight");
         settings.set_by_hand(false);
-        settings.set_detailed(true);
+        by_id("SettingsSheet::all-settings").ok_or("no way to all of them")?.invoke_accessible_default_action();
         crate::keys_tests::draw(&window);
         assert!(by_id("SettingsSheet::category-button").is_some() && row("theme").is_err(), "{width}");
-        settings.set_detailed(false);
         app.set_sheet(0);
         crate::keys_tests::draw(&window);
         // a search opens the section it has found
@@ -457,21 +410,6 @@ fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<
         app.set_sheet(0);
         crate::keys_tests::draw(&window);
     }
-    by_id("ViewNews::view-fine").ok_or("no answer")?.invoke_accessible_default_action();
-    crate::keys_tests::draw(&window);
-    assert!(by_id("ViewNews::view-back").is_none() && !settings.get_detailed());
-    let again = App::new()?;
-    crate::wire_settings(&again, Some(path.clone()));
-    assert!(!again.global::<Settings>().get_view_news(), "answered once");
-    // a new wallet had no other view to miss, at its second start either
-    for start in ["first", "second"] {
-        let fresh = App::new()?;
-        crate::wire_settings(&fresh, Some(dir.path().join("new.txt")));
-        assert!(!fresh.global::<Settings>().get_view_news() && !fresh.global::<Settings>().get_detailed(), "{start}");
-        fresh.global::<Settings>().set_choose_language(false);
-        assert!(fresh.global::<Settings>().invoke_save(), "{start}");
-    }
-    assert!(std::fs::read_to_string(dir.path().join("new.txt"))?.lines().any(|line| line == "view=simple"));
     app.hide()?;
     Ok(())
 }
@@ -597,10 +535,6 @@ fn the_right_part_folds_and_what_waits_stays_in_sight() -> Result<(), Box<dyn st
             crate::keys_tests::draw(&window);
             assert!(!settings.get_side_open() && !std::fs::read_to_string(&path)?.contains("side="), "{width}: folded again");
         }
-        settings.set_detailed(true);
-        crate::keys_tests::draw(&window);
-        assert!(handle().is_err() && by_id("Dashboard::people-scroll").is_some_and(|pane| pane.size().width >= 299.), "{width}: detailed");
-        settings.set_detailed(false);
     }
     app.hide()?;
     Ok(())
@@ -1286,7 +1220,7 @@ fn a_person_is_found_by_name_and_added_with_one_press() -> Result<(), Box<dyn st
     app.set_page(1);
     app.show()?;
     crate::people_filter::wire(&app);
-    app.global::<Settings>().set_detailed(false);
+    app.global::<Settings>().set_rail_open(false);
     let market = app.global::<crate::ui::Marketplace>();
     market.set_board_available(true);
     market.set_board_enabled(true);
@@ -1348,7 +1282,7 @@ fn commands_are_words_and_the_search_opens_by_a_press() -> Result<(), Box<dyn st
     let mut pasted = 0;
     for (width, detailed) in [(360u32, false), (360, true), (900, false), (900, true), (1280, true)] {
         window.set_size(slint::PhysicalSize::new(width, 900));
-        app.global::<Settings>().set_detailed(detailed);
+        app.global::<Settings>().set_rail_open(detailed);
         crate::keys_tests::draw(&window);
         // a computer has the line in sight with the paste in it, a phone opens it by "Find"
         let wide = width >= 760;
@@ -1555,8 +1489,68 @@ fn the_sign_and_its_word_stand_in_the_middle_of_a_cell() -> Result<(), Box<dyn s
     Ok(())
 }
 
-/// Wherever the window is narrow or wide, simple or detailed, and the board on
-/// or off: there is a way to it, in the places below or beside, or in More.
+/// The cells on the left and the right part know nothing of each other: each is
+/// unfolded and folded by its own button and is as it was left at the next start.
+#[test]
+fn the_cells_and_the_right_part_open_apart() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_cells_and_the_right_part_open_apart");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nrail=off\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    app.global::<crate::ui::Marketplace>().set_board_available(true);
+    app.global::<crate::ui::Marketplace>().set_exchange_available(true);
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let settings = app.global::<Settings>();
+    let sides = || (by_id("FlowRail::rail-board").is_some() && by_id("FlowRail::rail-exchange").is_some(), app.global::<crate::ui::People>().get_open());
+    for width in [800u32, 1000, 1400] {
+        window.set_size(slint::PhysicalSize::new(width, 860));
+        crate::keys_tests::draw(&window);
+        let press = |id: &str| -> Result<(), Box<dyn std::error::Error>> {
+            by_id(id).ok_or(format!("{width}: no {id}"))?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            Ok(())
+        };
+        assert_eq!(sides(), (false, false), "{width}");
+        press("FlowRail::rail-fold")?;
+        assert_eq!(sides(), (true, false), "{width}: only the cells");
+        press("Dashboard::side-handle")?;
+        assert_eq!(sides(), (true, true), "{width}: only the right part");
+        assert!(settings.get_rail_open() && settings.get_side_open());
+        let kept = std::fs::read_to_string(&path)?;
+        assert!(kept.lines().any(|line| line == "rail=on") && kept.lines().any(|line| line == "side=open"), "{width}: kept");
+        // the handle is there with the cells unfolded as well: this was the complaint
+        press("Dashboard::side-handle")?;
+        assert_eq!(sides(), (true, false), "{width}");
+        press("Dashboard::side-handle")?;
+        press("FlowRail::rail-fold")?;
+        assert_eq!(sides(), (false, true), "{width}");
+        press("Dashboard::side-handle")?;
+    }
+    app.hide()?;
+    // whoever had the detailed view keeps both open; the newer word is not overruled by the old one
+    for (text, open) in [("lang=en\nview=detailed\n", (true, true)), ("lang=en\nview=simple\n", (false, false)),
+        ("lang=en\nview=detailed\nrail=off\n", (false, false)), ("lang=en\n", (false, false))] {
+        std::fs::write(&path, text)?;
+        let app = App::new()?;
+        crate::wire_settings(&app, Some(path.clone()));
+        let settings = app.global::<Settings>();
+        assert_eq!((settings.get_rail_open(), settings.get_side_open()), open, "{text}");
+        assert!(settings.invoke_save());
+        let again = App::new()?;
+        crate::wire_settings(&again, Some(path.clone()));
+        assert_eq!((again.global::<Settings>().get_rail_open(), again.global::<Settings>().get_side_open()), open, "{text}: after a save");
+    }
+    Ok(())
+}
+
+/// Wherever the window is narrow or wide, the cells folded or not, and the board
+/// on or off: there is a way to it, on the left or in More, and not in both.
 #[test]
 fn there_is_always_a_way_to_the_board() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::there_is_always_a_way_to_the_board");
@@ -1568,19 +1562,18 @@ fn there_is_always_a_way_to_the_board() -> Result<(), Box<dyn std::error::Error>
     app.show()?;
     let market = app.global::<crate::ui::Marketplace>();
     market.set_board_available(true);
-    let ways = || i_slint_backend_testing::ElementQuery::from_root(&app).match_descendants().find_all().into_iter()
-        .filter(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button) && e.size().height > 1.)
-        .filter(|e| e.accessible_label().is_some_and(|label| label == "Board" || label.starts_with("Board ·"))).count();
+    let there = |id: &str| ElementHandle::find_by_element_id(&app, id).next().is_some();
     for (width, phone) in [(390u32, true), (700, false), (1000, false)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(slint::PhysicalSize::new(width, 860));
-        for (detailed, on) in [(false, false), (false, true), (true, false), (true, true)] {
-            app.global::<Settings>().set_detailed(detailed);
+        for (rail, on) in [(false, false), (false, true), (true, false), (true, true)] {
+            app.global::<Settings>().set_rail_open(rail);
             market.set_board_enabled(on);
             for _ in 0..3 { crate::keys_tests::paint(&window); }
             crate::package01_tests::button(&app, "More")?.invoke_accessible_default_action();
             for _ in 0..3 { crate::keys_tests::paint(&window); }
-            assert_eq!(ways(), 1, "{width} detailed {detailed} on {on}");
+            let ways = (there("FlowRail::rail-board"), there("Dashboard::more-board"), there("PhoneMore::more-board"));
+            assert_eq!(ways, (width > 760 && rail, width > 760 && !rail, width < 760), "{width} rail {rail} on {on}");
             crate::package01_tests::button(&app, if width < 760 { "Wallet" } else { "Close" })?.invoke_accessible_default_action();
             for _ in 0..3 { crate::keys_tests::paint(&window); }
         }

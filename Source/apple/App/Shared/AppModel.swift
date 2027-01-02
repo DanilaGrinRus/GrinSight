@@ -480,8 +480,6 @@ final class AppModel {
         do {
             guard let place else { return }
             var changes: [String: String?] = ["lang": language.rawValue]
-            // a new wallet starts with the present window: nothing changed for its owner
-            if !hasProfile, try place.settings()["view"] == nil { changes["view"] = "simple" }
             _ = try place.settings(changes)
         } catch { loginError = Say.error(error) }
     }

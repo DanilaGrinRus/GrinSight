@@ -91,7 +91,7 @@ struct ConnectionView: View {
     @State private var everything = false
 
     var body: some View {
-        if session.detailed || everything || session.connection?.isPending == true { full } else { simple }
+        if everything || session.connection?.isPending == true { full } else { simple }
     }
 
     private var simple: some View {

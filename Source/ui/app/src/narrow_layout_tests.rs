@@ -128,7 +128,7 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
 
         {
             use crate::ui::CenterPage as At;
-            settings.set_detailed(false);
+            settings.set_rail_open(false);
             center.set_center_open(true);
             for (page, part) in [(At::Overview, "CenterOverview"), (At::Checks, "LinkCard"), (At::Grin, "CenterGrin"), (At::Nodes, "BearPeers"),
                 (At::Chain, "CenterChain"), (At::Points, "GszkrPanel"), (At::Routes, "CenterRoutes"), (At::Profile, "BearMap"), (At::Tor, "BearBridges"),
@@ -144,7 +144,7 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
         look.settle(320);
 
         for detailed in [false, true] {
-            settings.set_detailed(detailed);
+            settings.set_rail_open(detailed);
             for pane in -1..=5 {
                 app.global::<Commands>().set_settings_pane(pane);
                 app.set_sheet(16);
@@ -153,7 +153,7 @@ fn nothing_to_press_goes_past_the_edge_of_a_narrow_phone() -> Result<(), Box<dyn
                 look.settle(320);
             }
         }
-        settings.set_detailed(false);
+        settings.set_rail_open(false);
 
         app.set_page(0);
         setup.set_open(true);

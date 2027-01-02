@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko\n"
 
-msgid "With contacts"
-msgstr "연락처와의 결제"
-
 msgid "Payment details"
 msgstr "결제 상세"
 
@@ -155,9 +152,6 @@ msgstr "잠금을 해제하면 지갑이 체인에서 자금을 찾습니다. �
 
 msgid "All"
 msgstr "전체"
-
-msgid "All contacts"
-msgstr "모든 연락처"
 
 msgid "All payments"
 msgstr "모든 결제"
@@ -973,9 +967,6 @@ msgstr "선택한 출력 중 하나가 지갑에 없습니다. 목록을 다시 
 msgid "Only digits and one point or comma in an amount"
 msgstr "금액에는 숫자와 점 또는 쉼표 하나만 쓸 수 있습니다"
 
-msgid "Open the conversation in a window of its own"
-msgstr "대화를 별도 창에서 열기"
-
 msgid "Options"
 msgstr "옵션"
 
@@ -1373,9 +1364,6 @@ msgstr "선택한 출력으로 금액과 수수료를 충당할 수 없습니다
 #. runtime
 msgid "The connection to the wallet at this address was lost"
 msgstr "이 주소의 지갑과 연결이 끊겼습니다"
-
-msgid "The conversation will be here"
-msgstr "여기에 대화가 표시됩니다"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "이 연락처와의 대화도 삭제됩니다. 결제는 결제 목록에 남습니다."
@@ -2152,9 +2140,6 @@ msgstr "{} GRIN을 보냈어요"
 
 msgid "Your recovery words"
 msgstr "복구 단어"
-
-msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "내 주소입니다. Tor로 이 주소에 보낸 결제는 지갑이 열려 있는 동안 자동으로 도착합니다. 보내는 사람은 결제 증명을 위해 이 주소를 적을 수도 있습니다."
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
@@ -4830,9 +4815,6 @@ msgstr "게시됨: 릴레이가 확인했습니다."
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "카드 버튼: 이름, 지갑 주소, 메시지 키가 담긴 연락처 카드(링크 또는 QR 코드)입니다. 받은 사람은 한 번에 당신을 연락처로 저장할 수 있습니다."
 
-msgid "Arrow button: hide or show this block."
-msgstr "화살표 버튼: 이 블록을 접거나 펼칩니다."
-
 msgid "Chain checked"
 msgstr "체인 확인됨"
 
@@ -6388,9 +6370,6 @@ msgstr "전체 ({})"
 
 msgid "Replies to your listings: {}"
 msgstr "내 게시물에 대한 답장: {}"
-
-msgid "No new replies to your listings"
-msgstr "내 게시물에 새 답장이 없습니다"
 
 msgid "Open wallet {}"
 msgstr "지갑 {} 열기"
@@ -10286,10 +10265,6 @@ msgid "The Grin network"
 msgstr "Grin 네트워크"
 
 #. runtime
-msgid "In block {}"
-msgstr "블록 {}에 포함"
-
-#. runtime
 msgid "On its way. It usually takes a few minutes"
 msgstr "가는 중입니다. 보통 몇 분 걸립니다"
 
@@ -10308,12 +10283,6 @@ msgstr "직접 또는 지갑이 결제를 승인하기 전까지 취소할 수 �
 #. runtime
 msgid "This payment can no longer be cancelled."
 msgstr "이 결제는 더 이상 취소할 수 없습니다."
-
-msgid "You can pay and receive."
-msgstr "결제하고 받을 수 있습니다."
-
-msgid "You can pay and receive. Something needs a look: open Problems."
-msgstr "결제하고 받을 수 있습니다. 확인이 필요한 항목이 있습니다. ‘문제’를 여세요."
 
 msgid "Grin network"
 msgstr "Grin 네트워크"
@@ -10378,10 +10347,6 @@ msgstr "보낸 사람이 결제를 승인했습니다"
 #. runtime
 msgid "Almost done"
 msgstr "거의 완료"
-
-#. runtime
-msgid "Almost done · block {}"
-msgstr "거의 완료 · 블록 {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11678,14 +11643,8 @@ msgstr "다른 방법 숨기기"
 msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
 msgstr "카드는 상대가 보낸 링크입니다. QR 코드로도 열 수 있습니다. 휴대폰 카메라로 스캔하세요."
 
-msgid "See all published contacts"
-msgstr "공개된 연락처 모두 보기"
-
 msgid "Add a person, or let people find you."
 msgstr "사람을 추가하거나 다른 사람이 나를 찾게 하세요."
-
-msgid "People will find you by name and write to you. Your key and address are not published."
-msgstr "사람들이 이름으로 찾아 메시지를 보낼 수 있습니다. 키와 주소는 공개되지 않습니다."
 
 msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
 msgstr "게시판을 Tor 없이 사용하려면 허용이 필요합니다. 릴레이가 내 IP를 볼 수 있습니다. 네트워크 센터에서 허용하세요."
@@ -11698,19 +11657,6 @@ msgstr "게시판과 거래소가 켜져 있으면 함께 직접 연결되며 �
 
 msgid "always on"
 msgstr "항상 표시"
-
-#. runtime
-msgid "Wallet view"
-msgstr "지갑 보기"
-
-msgid "Simple"
-msgstr "간단히"
-
-msgid "Detailed"
-msgstr "자세히"
-
-msgid "This changes only what the windows show. No setting is switched on or off."
-msgstr "창에 보이는 내용만 바뀝니다. 어떤 설정도 켜지거나 꺼지지 않습니다."
 
 #. runtime
 msgid "simple or detailed"
@@ -11746,12 +11692,6 @@ msgstr "이 연락처가 내 IP 주소를 보게 될 수 있습니다."
 msgid "Send this one over Tor"
 msgstr "이 결제만 Tor로 보내기"
 
-msgid "The wallet is simpler now. Everything it had is in the detailed view."
-msgstr "지갑이 더 단순해졌습니다. 기존의 모든 내용은 자세한 보기에 있습니다."
-
-msgid "Bring back the detailed view"
-msgstr "자세한 보기로 되돌리기"
-
 msgid "Fix it"
 msgstr "해결하기"
 
@@ -11766,9 +11706,6 @@ msgstr "테마"
 
 msgid "Changed by you"
 msgstr "직접 바꾼 설정"
-
-msgid "Detailed view"
-msgstr "자세히 보기"
 
 msgid "Ready in {}"
 msgstr "{} 만에 완료"
@@ -12966,12 +12903,6 @@ msgstr "목록에서 사람을 선택해 메시지를 보내거나 결제하세�
 msgid "Save a copy of the wallet"
 msgstr "지갑 사본 저장"
 
-msgid "Show everything"
-msgstr "모두 표시"
-
-msgid "Connection, filters, coins and the other details"
-msgstr "연결, 필터, 코인 및 기타 세부 정보"
-
 msgid "People can find me by name"
 msgstr "이름으로 나를 찾을 수 있게 하기"
 
@@ -13489,3 +13420,9 @@ msgstr "지갑에서 확인을 기다리는 일이 있습니다"
 #. runtime
 msgid "New message in the wallet"
 msgstr "지갑에 새 메시지가 있습니다"
+
+msgid "More buttons here"
+msgstr "버튼 더 보기"
+
+msgid "Fewer buttons here"
+msgstr "버튼 줄이기"

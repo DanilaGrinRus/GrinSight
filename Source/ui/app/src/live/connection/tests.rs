@@ -19,7 +19,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_uses_tor(true);
     check.set_route_profile(0);
     check.set_glaux_paused(true);
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     check.set_center_open(true);
     app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
     app.show()?;
@@ -55,7 +55,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     paint();
     app.set_page(1);
     paint();
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     check.set_center_open(true);
     app.global::<crate::ui::Center>().invoke_go(crate::ui::CenterPage::Profile);
     paint();
@@ -268,7 +268,7 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
         exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
     }
     crate::live::glaux::wire(&app);
-    app.global::<crate::ui::Settings>().set_detailed(true);
+    app.global::<crate::ui::Settings>().set_rail_open(true);
     app.set_sheet(16);
     let mail = app.global::<Glaux>();
     mail.set_known(true);

@@ -186,14 +186,13 @@ private struct MailReception: View {
         if mail.enabled {
             if mail.route != .direct {
                 Line("I2P", Say.i2p(mail))
-                if mail.i2pState != "ready" { Hint(Say.i2pNote(mail)) } else if session.detailed { Text(mail.i2p).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
+                if mail.i2pState != "ready" { Hint(Say.i2pNote(mail)) }
             }
             if mail.route != .i2p { Line("IP", reach) }
             if mail.reach == "ipv6" { Hint(L("Your router may still block calls from outside: try it with a contact.")) }
             if mail.reach == "local" { Hint(L("Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand.")) }
             if mail.route != .i2p, mail.carrierNat { Hint(L("Your provider shares one outside address among many customers, so a port on your router does not help.")) }
-            if session.detailed, !mail.also.isEmpty { Hint(L("Also in the invitation") + ": " + mail.also) }
-            if session.detailed || mail.punch == "no_stun", mail.route != .i2p, let punch { Hint(punch) }
+            if mail.punch == "no_stun", mail.route != .i2p, let punch { Hint(punch) }
             if mail.inbox == "inbox_read_retry" { Hint(L("GlauxMail could not read an inbox file. It will retry.")) }
             if mail.sharedKey { Hint(L("Two contacts name the same GlauxMail encryption key, so only one of them can be reached. Ask both for a new card.")) }
             switch mail.problem {
