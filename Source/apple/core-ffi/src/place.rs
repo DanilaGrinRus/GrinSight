@@ -16,7 +16,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
 pub(crate) const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
-const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "mail-payments", "mail-messages", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "tor_everything", "bridge_download", "first-steps", "till", "miner", "miner-least", "miner-rig", "other-coins", "idle-lock"];
+const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "mail-payments", "mail-messages", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "tor_everything", "bridge_download", "first-steps", "till", "miner", "miner-least", "miner-rig", "other-coins", "idle-lock", "money-locks"];
 /// Kept inside the wallet's own folder, once it is open.
 const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "card-name-ask", "ip-notice", "system-notices", "tor-looking"];
 /// The reminder of a password change whose answer was lost.
@@ -475,6 +475,38 @@ mod tests {
         let done = bring(&shown(&aside))?;
         assert_eq!((&done["brought"], &done["failed"], &done["left"]), (&json!(1), &json!(0), &json!([])));
         assert_eq!(ask("place.wallets", json!({ "first": first }))?["wallets"].as_array().map(Vec::len), Some(2));
+        Ok(())
+    }
+
+    /// A switch whose name is missing from the list is refused, and the window
+    /// shows it as it was: every name the window writes is looked for here.
+    #[test]
+    fn every_setting_the_window_writes_is_kept() -> Result<(), Box<dyn std::error::Error>> {
+        let mut names = std::collections::BTreeSet::new();
+        let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../App");
+        let mut folders = vec![sources];
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder)? {
+                let path = entry?.path();
+                if path.is_dir() { folders.push(path); continue; }
+                if path.extension().is_none_or(|kind| kind != "swift") { continue; }
+                let source = fs::read_to_string(path)?;
+                for start in ["save(\"", "settings[\"", "carries(\""] {
+                    names.extend(source.split(start).skip(1).filter_map(|rest| rest.split_once('"')).map(|(name, _)| name.to_owned()));
+                }
+            }
+        }
+        assert!(names.contains("money-locks") && names.contains("mail-payments"), "{names:?}");
+        for name in &names { assert!(SHARED.contains(&name.as_str()), "{name}"); }
+        // kept, read again as after a restart, and taken back
+        let dir = tempfile::tempdir()?;
+        let first = dir.path().join("wallet");
+        fs::create_dir_all(&first)?;
+        let first = first.to_str().ok_or("path")?;
+        for word in ["on", "off"] {
+            answer("settings", &json!({"first": first, "set": {"money-locks": word}}))?;
+            assert_eq!(answer("settings", &json!({"first": first}))?["money-locks"], word);
+        }
         Ok(())
     }
 }

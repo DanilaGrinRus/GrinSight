@@ -185,9 +185,10 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             } else if c.glaux {
                 if c.needs_signed_invite { glaux::renew_note().into() }
                 else if !glaux_ui.get_enabled() { tr("Off", "Выключено").into() }
+                // before the state of the channel: that one may be fine
+                else if !app.global::<crate::ui::Settings>().get_mail_messages() { tr("Messages are switched off in GlauxMail", "Переписка через GlauxMail выключена").into() }
                 else if !available { glaux_ui.get_i2p_status() }
                 else if glaux_down { tr("Check status", "Проверить статус").into() }
-                else if !app.global::<crate::ui::Settings>().get_mail_messages() { tr("Messages are switched off in GlauxMail", "Переписка через GlauxMail выключена").into() }
                 else { Default::default() }
             } else { lamps.get_nostr() },
             i2p: c.glaux && (c.glaux_route == glaux::Route::I2p

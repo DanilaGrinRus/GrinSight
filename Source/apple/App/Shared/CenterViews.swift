@@ -154,7 +154,7 @@ struct CenterView: View {
                 Button { session.tor.byHand = false; session.centerPage = page.section } label: { Label(page.section.title, systemImage: "chevron.left") }
                     .buttonStyle(.plain).foregroundStyle(Paint.accent).accessibilityLabel(L("Back") + " · " + page.section.title)
             }
-            if page != .overview { Text(page.title).font(.title2.bold()).accessibilityAddTraits(.isHeader) }
+            if page != page.section { Text(page.title).font(.title2.bold()).accessibilityAddTraits(.isHeader) }
             if !page.about.isEmpty { Hint(page.about) }
         }
         .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)

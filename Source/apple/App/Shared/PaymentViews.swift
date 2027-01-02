@@ -70,7 +70,7 @@ struct SendView: View {
 
     private var handOnly: Bool { session.byHandOnly && replacing == nil }
     private var usesMemo: Bool { way != .contact && !memo.isEmpty }
-    private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress && (!$0.isGlaux || session.settings["mail-payments"] != "off") } }
+    private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress && session.pays($0) } }
     private var withoutTor: Bool { session.torOff || session.connection?.isDirect == true }
 
     var body: some View {
@@ -200,6 +200,7 @@ struct SendView: View {
     /// How the payment travels, and who learns this computer's address from it.
     @ViewBuilder private func delivery(_ contact: Contact) -> some View {
         let seen = overTor ? "" : whoSees(contact)
+        if !overTor, !session.pays(contact) { Hint(L("Payments are switched off in GlauxMail.")) }
         Hint((overTor ? L("The recipient's wallet must be open now.")
             : contact.isGlaux ? L("The payment goes straight from wallet to wallet.")
             : L("The payment waits for the recipient for up to 7 days.")) + (seen.isEmpty ? "" : " " + seen))
@@ -265,6 +266,7 @@ struct SendView: View {
             guard let contact = session.contact(contactKey), contact.active else { throw RuleError("no_contact") }
             // its proof would name the address that was left
             if contact.leftAddress { throw RuleError("left_address") }
+            if !overTor, !session.pays(contact) { throw RuleError("mail_payments_off") }
             if overTor {
                 guard let address = contact.address else { throw RuleError("no_contact") }
                 return .address(address)
@@ -291,6 +293,8 @@ struct SendView: View {
         typedAmount = start.amount
         typedAddress = start.address
         contactKey = start.contact
+        // kept away from GlauxMail, the payment goes to the other entry of the same person
+        if let contact = session.contact(contactKey), !session.pays(contact), let other = session.contact(contact.linkedKey), other.active { contactKey = other.key }
         confirmsItself = session.confirmsItself
         replacing = start.replacing
         if handOnly {

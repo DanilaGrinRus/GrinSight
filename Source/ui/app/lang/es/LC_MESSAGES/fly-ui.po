@@ -13424,3 +13424,6 @@ msgstr "Lo desactivado va por Nostr, si el contacto lo tiene. Lo que otros le en
 #. runtime
 msgid "Messages are switched off in GlauxMail"
 msgstr "Los mensajes por GlauxMail están desactivados"
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "Los pagos por GlauxMail están desactivados."

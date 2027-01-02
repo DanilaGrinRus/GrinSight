@@ -62,7 +62,7 @@
 
 ## Где искать реализацию
 
-В Source/ui/app/ui переходы находятся в app-dashboard.slint, рамка и шапка в center-frame.slint и center-header.slint, карта и журнал в bear-center.slint, профили в route-profiles.slint, мосты и реле в bear-transport.slint, узлы в bear-peers.slint. В src/event_log.rs собирается журнал. Файлы src/live/connection.rs, bear_transport.rs и peers.rs соединяют окно с процессами. Правила маршрутов проверяет Source/paycore/host/src/connection.rs, измерения узлов и замены выполняет Source/chain/fly-chain/src/node/peer_panel.rs.
+В Source/ui/app/ui переходы находятся в app-dashboard.slint, рамка и шапка в center-frame.slint и center-header.slint, журнал в bear-center.slint, страницы «Связь» и «Сеть» в center-pages.slint, службы и их пути в center-link.slint, мосты и реле в bear-transport.slint, узлы в bear-peers.slint. В src/event_log.rs собирается журнал. Файлы src/live/connection.rs, bear_transport.rs и peers.rs соединяют окно с процессами. Правила маршрутов проверяет Source/paycore/host/src/connection.rs, измерения узлов и замены выполняет Source/chain/fly-chain/src/node/peer_panel.rs.
 
 ## Что подтверждают статусы
 

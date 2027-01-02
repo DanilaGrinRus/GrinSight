@@ -13424,3 +13424,6 @@ msgstr "オフにしたものは、連絡先が Nostr を使える場合は Nost
 #. runtime
 msgid "Messages are switched off in GlauxMail"
 msgstr "GlauxMail でのメッセージはオフです"
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "GlauxMail での支払いはオフです。"

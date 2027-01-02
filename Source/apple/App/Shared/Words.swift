@@ -135,6 +135,7 @@ enum Say {
         case "other_network": return L("An address of the other network")
         case "not_a_wallet": return L("This is not a Grin wallet address")
         case "left_address": return leftAddress
+        case "mail_payments_off": return L("Payments are switched off in GlauxMail.")
         default: return L("Broken address: check all of it")
         }
     }

@@ -7297,3 +7297,6 @@ msgstr "Платежи контактам"
 
 msgid "What is off goes over Nostr, if the contact has it. Whatever others send you through GlauxMail still arrives."
 msgstr "Выключенное идёт через Nostr, если он есть у контакта. То, что вам присылают через GlauxMail, приходит как раньше."
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "Платежи через GlauxMail выключены."

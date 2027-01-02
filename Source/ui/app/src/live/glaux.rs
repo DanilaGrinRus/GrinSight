@@ -126,6 +126,12 @@ pub(super) fn can_pay(app: &App, c: &ContactRec) -> bool {
     reaches(app, c) && (!c.glaux || app.global::<Settings>().get_mail_payments())
 }
 
+/// A payment that starts here may be delivered this way. An answer to one that
+/// came asks `can_deliver` instead: it never depends on the owner's choice.
+pub(super) fn can_send(app: &App, c: &ContactRec) -> bool {
+    can_deliver(app, c) && (!c.glaux || app.global::<Settings>().get_mail_payments())
+}
+
 /// The channel works, whatever the owner lets through it.
 pub(super) fn reaches(app: &App, c: &ContactRec) -> bool {
     if !c.channel_active { return false; }
@@ -985,7 +991,7 @@ mod tests {
         for (payments, messages) in [(false, true), (true, false), (false, false), (true, true)] {
             settings.set_mail_payments(payments);
             settings.set_mail_messages(messages);
-            assert_eq!((can_pay(&app, &glaux), can_chat(&app, &glaux)), (payments, messages));
+            assert_eq!((can_pay(&app, &glaux), can_send(&app, &glaux), can_chat(&app, &glaux)), (payments, payments, messages));
             assert!(reaches(&app, &glaux) && can_deliver(&app, &glaux));
         }
         assert!(!can_deliver(&app, &nostr));

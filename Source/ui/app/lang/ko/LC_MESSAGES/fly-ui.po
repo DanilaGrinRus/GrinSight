@@ -13424,3 +13424,6 @@ msgstr "끈 항목은 연락처가 Nostr를 쓰면 Nostr로 갑니다. 다른 �
 #. runtime
 msgid "Messages are switched off in GlauxMail"
 msgstr "GlauxMail 메시지가 꺼져 있습니다"
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "GlauxMail 결제가 꺼져 있습니다."

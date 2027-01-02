@@ -143,12 +143,6 @@ export component Dashboard inherits Rectangle {
     private property <bool> peers-masked: true;
     private property <CenterPage> center-page: Center.page;
     changed center-page => { if root.center-page != CenterPage.grin { root.peers-masked = true; } }
-    private property <bool> some-direct: !ConnectionCheck.sync-over-tor
-        || (root.nostr-on && (ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"))
-        || (Marketplace.board-enabled && Marketplace.board-route == "direct")
-        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
-        // a contact on GlauxMail can see the address unless I2P alone is used
-        || (Glaux.enabled && Glaux.route != "i2p");
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
         (Lamps.nostr-route == "direct" && !ConnectionCheck.nostr-direct)
         || (Lamps.nostr-route == "tor" && ConnectionCheck.nostr-direct)
@@ -1085,7 +1079,6 @@ export component Dashboard inherits Rectangle {
     private property <string> center-status: ConnectionCheck.chain-pending ? @tr("Not checked")
         : !Lamps.chain-running ? @tr("No connection")
         : root.settled && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
-    private property <int> tor-state: !root.tor-on ? 1 : Lamps.tor-tone == 1 ? 4 : Lamps.tor-tone == 3 || !Lamps.tor-known ? 3 : Lamps.tor-tone == 2 ? 5 : 0;
     // the chain process answers from its memory: no node is asked because of this
     Timer {
         interval: 4s;

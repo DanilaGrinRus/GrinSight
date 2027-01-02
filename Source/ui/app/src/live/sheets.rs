@@ -687,7 +687,10 @@ pub(super) fn wire_sheets(app: &App) {
             let testnet = f.testnet.ok_or(tr("Wallet network unavailable", "Сеть кошелька недоступна"))?;
             if let Ok(index) = usize::try_from(to) {
                 let c = f.contacts.get(index).ok_or(tr("No such contact", "Нет такого контакта"))?;
-                if !glaux::can_deliver(&app, c) {
+                if c.glaux && !app.global::<crate::ui::Settings>().get_mail_payments() {
+                    return Err(tr("Payments are switched off in GlauxMail.", "Платежи через GlauxMail выключены."));
+                }
+                if !glaux::can_send(&app, c) {
                     return Err(tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
                 }
                 // Its proof would name the address that was left: the payment could not be finished.

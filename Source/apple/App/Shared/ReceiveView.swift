@@ -91,7 +91,8 @@ struct ReceiveView: View {
         error = ""
         do {
             let amount = try Rules.amount(typed: typedAmount)
-            if let contact = session.contact(payer), contact.active {
+            if let contact = session.contact(payer), contact.active, !session.pays(contact), contact.address == nil { throw RuleError("mail_payments_off") }
+            if let contact = session.contact(payer), contact.active, session.pays(contact) {
                 // the request is a card in the conversation; it is paid from there
                 try await session.wallet.ask(contact, for: amount)
                 session.turn(from: window, to: nil)

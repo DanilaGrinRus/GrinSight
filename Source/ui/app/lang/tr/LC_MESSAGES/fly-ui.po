@@ -13424,3 +13424,6 @@ msgstr "Kapalı olanlar, kişide varsa Nostr üzerinden gider. Başkalarının G
 #. runtime
 msgid "Messages are switched off in GlauxMail"
 msgstr "GlauxMail mesajları kapalı"
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "GlauxMail ödemeleri kapalı."

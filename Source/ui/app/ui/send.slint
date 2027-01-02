@@ -16,6 +16,7 @@ global PaymentContactRoute {
                 return @tr("Ask your contact for a new signed GlauxMail invitation (glaux2).");
             }
             if (!Glaux.enabled) { return @tr("GlauxMail is turned off."); }
+            if (!Settings.mail-payments) { return @tr("Payments are switched off in GlauxMail."); }
             return index >= 0 && index < Glaux.blocked.length && Glaux.blocked[index]
                 ? @tr("No shared GlauxMail route is ready. Check the invitation and the connection.") : "";
         }

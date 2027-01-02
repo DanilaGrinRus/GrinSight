@@ -13424,3 +13424,6 @@ msgstr "关闭的内容会改走 Nostr（如果联系人有）。别人通过 Gl
 #. runtime
 msgid "Messages are switched off in GlauxMail"
 msgstr "GlauxMail 消息已关闭"
+
+msgid "Payments are switched off in GlauxMail."
+msgstr "GlauxMail 付款已关闭。"

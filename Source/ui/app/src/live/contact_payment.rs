@@ -259,7 +259,7 @@ fn open_retry(app: &App, op: String) {
     let Some((to, key, value, available)) = super::with(|f| {
         let row = f.expired_contacts.get(&op)?;
         let (index, contact) = f.contacts.iter().enumerate().find(|(_, c)| c.key == row.0)?;
-        Some((i32::try_from(index).ok()?, row.0.clone(), row.1, glaux::can_deliver(app, contact)))
+        Some((i32::try_from(index).ok()?, row.0.clone(), row.1, glaux::can_send(app, contact)))
     }) else { return };
     if !available {
         return app.set_wait_note(
