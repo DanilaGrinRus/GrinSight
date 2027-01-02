@@ -31,6 +31,7 @@ fly-ui-part-centerrow = { path = "../part-centerrow" }
 fly-ui-part-centertab = { path = "../part-centertab" }
 fly-ui-part-centertiles = { path = "../part-centertiles" }
 fly-ui-part-centertitle = { path = "../part-centertitle" }
+fly-ui-part-coinslink = { path = "../part-coinslink" }
 fly-ui-part-commandrow = { path = "../part-commandrow" }
 fly-ui-part-decisionlist = { path = "../part-decisionlist" }
 fly-ui-part-dot = { path = "../part-dot" }

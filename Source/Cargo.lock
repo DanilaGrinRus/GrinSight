@@ -4241,6 +4241,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-part-coinslink"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "fly-ui-part-sheetheader",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-part-commandrow"
 version = "0.1.0"
 dependencies = [
@@ -4361,6 +4370,7 @@ dependencies = [
  "fly-ui-part-centertab",
  "fly-ui-part-centertiles",
  "fly-ui-part-centertitle",
+ "fly-ui-part-coinslink",
  "fly-ui-part-commandrow",
  "fly-ui-part-decisionlist",
  "fly-ui-part-dot",
@@ -4506,6 +4516,7 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-base",
  "fly-ui-part-bearrelays",
+ "fly-ui-part-coinslink",
  "fly-ui-part-pathline",
  "fly-ui-part-sheetheader",
  "slint",

@@ -314,6 +314,16 @@ struct CoinsView: View {
         Panel(title: L("Manage coins")) {
             Hint(L("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."))
             ErrorLine(text: error)
+            HStack {
+                WorkButton(L("Find coins"), prominent: false) {
+                    do {
+                        try await session.wallet.searchOldMoney()
+                        error = ""
+                    } catch { self.error = Say.error(error) }
+                    session.refresh()
+                }
+                if session.home.searching { Hint(L("The search for your money is still running: the amount can grow.")) }
+            }
             if loaded && coins.list.isEmpty { Text(L("There are no coins to show.")).foregroundStyle(Paint.muted) }
             ForEach(coins.list) { coin in
                 HStack {

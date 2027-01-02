@@ -393,7 +393,15 @@ struct HomeView: View {
             if !(session.home.good || session.home.calm), let share = session.home.share {
                 ProgressView(value: share).frame(maxWidth: 360)
             }
-            TorMark()
+            HStack(spacing: 16) {
+                TorMark()
+                // always here: the line of the check has nothing to open once it is done
+                Button { session.setting(.coins) } label: {
+                    HStack(spacing: 4) { Text(L("My coins")); Image(systemName: "chevron.right").imageScale(.small) }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(L("My coins"))
+            }
         }
     }
 

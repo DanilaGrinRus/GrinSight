@@ -122,6 +122,7 @@ fly-ui-part-centertiles = { incremental = false, debug = 0 }
 fly-ui-part-centertitle = { incremental = false, debug = 0 }
 fly-ui-part-chatbox = { incremental = false, debug = 0 }
 fly-ui-part-check = { incremental = false, debug = 0 }
+fly-ui-part-coinslink = { incremental = false, debug = 0 }
 fly-ui-part-commandrow = { incremental = false, debug = 0 }
 fly-ui-part-connectionchecksheet = { incremental = false, debug = 0 }
 fly-ui-part-contactcardface = { incremental = false, debug = 0 }
@@ -226,6 +227,7 @@ fly-ui-part-centertiles = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-centertitle = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-chatbox = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-check = { opt-level = "z", codegen-units = 1 }
+fly-ui-part-coinslink = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-commandrow = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-connectionchecksheet = { opt-level = "z", codegen-units = 1 }
 fly-ui-part-contactcardface = { opt-level = "z", codegen-units = 1 }

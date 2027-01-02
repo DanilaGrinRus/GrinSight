@@ -492,6 +492,9 @@ msgstr "Мосты Tor"
 msgid "What the program reports"
 msgstr "Что сообщает программа"
 
+msgid "My coins"
+msgstr "Мои монеты"
+
 msgid "Details"
 msgstr "Подробнее"
 

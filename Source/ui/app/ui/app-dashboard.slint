@@ -5,7 +5,7 @@ import { LockedMoney, LockedMark } from "locked-money.slint";
 import { PeoplePage } from "people.slint";
 import { BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { BalanceSync } from "balance-sync.slint";
+import { BalanceSync, CoinsLink } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
 import { Center, CenterPage } from "center-state.slint";
 import { CenterOverview, CenterTiles, CenterChecks, CenterChain, CenterForks, CenterQuality, CenterReport, CenterGeography } from "center-pages.slint";
@@ -513,7 +513,6 @@ export component Dashboard inherits Rectangle {
                             }
                             rate-row := HorizontalLayout {
                                 min-height: 24px; spacing: 8px;
-                                alignment: start;
                                 if LockedMoney.locked: LockedMark { }
                                 if !LockedMoney.locked && !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
                                 if root.incoming != "" && !Money.has-parts: Chip { fg: Theme.muted; fill: Theme.veil(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
@@ -584,6 +583,8 @@ export component Dashboard inherits Rectangle {
                                     }
                                     more-touch := TouchArea { mouse-cursor: pointer; clicked => { Marketplace.worth-open = !Marketplace.worth-open; } }
                                 }
+                                Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                                flow-coins := CoinsLink { clicked => { root.open(13); } }
                             }
                             if Money.has-parts && Money.parts-open: HeldParts {}
                             if Money.known && Money.searching: Muted {
@@ -892,6 +893,7 @@ export component Dashboard inherits Rectangle {
                             balance: root.balance; balance-note: root.balance-note; incoming: root.incoming;
                             details-shown: root.phone-details;
                             details => { root.phone-details = !root.phone-details; }
+                            coins => { root.open(13); }
                         }
                         PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
                         if root.phone-details: RequisitesCard {

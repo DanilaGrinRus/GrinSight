@@ -76,6 +76,9 @@ export component OutputsSheet inherits Sheet {
     callback collect-picked-ask();
     callback collect-do();
     callback collect-cancel();
+    // a coin that is missing here is looked for in the chain
+    in property <bool> can-find;
+    callback find();
     private property <bool> editable: !root.busy && root.plan == "";
     title: @tr("Manage coins");
     title-icon: RowSigns.coins;
@@ -85,6 +88,10 @@ export component OutputsSheet inherits Sheet {
         title: @tr("Wallet outputs");
         words: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like.");
         small: true;
+    }
+    if root.can-find && root.editable: HorizontalLayout {
+        alignment: start;
+        find-coins := Btn { size: S; leading-icon: Icons.find; text: @tr("Find coins"); clicked => { root.find(); } }
     }
     if root.outs.length == 0: Muted { text: @tr("The wallet has no outputs yet"); }
     for o[i] in root.outs: Rectangle {

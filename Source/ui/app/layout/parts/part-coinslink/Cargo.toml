@@ -1,0 +1,16 @@
+[package]
+name = "fly-ui-part-coinslink"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[lib]
+path = "lib.rs"
+doctest = false
+test = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+fly-ui-base = { path = "../base" }
+fly-ui-part-sheetheader = { path = "../part-sheetheader" }

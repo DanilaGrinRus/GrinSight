@@ -581,6 +581,41 @@ fn a_press_turns_the_price_from_usdt_to_btc() -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
+/// The coins are one press from the main page whether or not the check is done,
+/// with a price beside them or none, and a missing one is looked for from there.
+#[test]
+fn the_coins_are_always_one_press_away() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_coins_are_always_one_press_away");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let market = app.global::<crate::ui::Marketplace>();
+    for (width, id) in [(1280, "Dashboard::flow-coins"), (900, "Dashboard::flow-coins"), (390, "PhoneBalance::phone-coins"), (320, "PhoneBalance::phone-coins")] {
+        window.set_size(slint::PhysicalSize::new(width, 900));
+        for (settled, price) in [(false, ""), (true, ""), (true, "0.0139 USDT")] {
+            app.set_verified_good(settled);
+            market.set_price_line(price.into());
+            crate::keys_tests::draw(&window);
+            let link = by_id(id).ok_or_else(|| format!("no coins at {width}, settled {settled}"))?;
+            let (at, size) = (link.absolute_position(), link.size());
+            assert!(at.x >= 0. && at.x + size.width <= width as f32 && size.width > 60. && size.height >= 24., "{width}: {at:?} {size:?}");
+            if let Some(more) = by_id("Dashboard::rate-more") { assert!(at.x >= more.absolute_position().x + more.size().width, "{width}"); }
+            if let Some(card) = by_id("PhoneBalance::my-details") { assert!(at.x + size.width <= card.absolute_position().x, "{width}"); }
+            link.invoke_accessible_default_action();
+            assert_eq!(app.get_sheet(), 13, "{width}");
+            crate::keys_tests::draw(&window);
+            by_id("OutputsSheet::find-coins").ok_or("no search")?.invoke_accessible_default_action();
+            assert_eq!(app.get_sheet(), 22, "{width}");
+            app.set_sheet(0);
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
 #[test]
 fn the_worth_of_the_balance_and_the_calculator() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("view_tests::the_worth_of_the_balance_and_the_calculator");

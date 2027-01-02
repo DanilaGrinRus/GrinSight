@@ -1880,6 +1880,8 @@ export component App inherits Window {
             collect-picked-ask => { root.collect-picked-ask(); }
             collect-do => { root.collect-do(); }
             collect-cancel => { root.collect-cancel(); }
+            can-find: root.page == 1;
+            find => { root.finish-sheet(); root.sheet = 22; }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 2: SlateSheet {
             title: root.out-title;

@@ -1,3 +1,4 @@
+import { CoinsLink } from "balance-sync.slint";
 import { RowSigns } from "setting-rows.slint";
 import { NoticeBell } from "notice-popups.slint";
 import { Decisions } from "decisions.slint";
@@ -222,6 +223,7 @@ export component PhoneBalance inherits VerticalLayout {
     callback privacy();
     in property <bool> details-shown;
     callback details();
+    callback coins();
     in property <string> balance;
     in property <string> balance-note;
     in property <string> incoming;
@@ -248,6 +250,7 @@ export component PhoneBalance inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         if root.details-shown: PrivacyButton { clicked => { root.privacy(); } }
+        if !root.details-shown: phone-coins := CoinsLink { reach: 44px; clicked => { root.coins(); } }
         Rectangle { horizontal-stretch: 1; }
         my-details := Btn {
             kind: root.details-shown ? tonal : text;
