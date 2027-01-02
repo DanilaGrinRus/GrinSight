@@ -91,7 +91,7 @@ struct ReceiveView: View {
         error = ""
         do {
             let amount = try Rules.amount(typed: typedAmount)
-            switch session.contact(payer)?.asked(in: session.contacts, mailPays: session.mailPays) {
+            switch Contact.asked(payer, in: session.contacts, mailPays: session.mailPays) {
             case .refused(let reason): throw RuleError(reason)
             case .chat(let contact):
                 // the request is a card in the conversation; it is paid from there

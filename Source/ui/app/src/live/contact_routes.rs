@@ -143,6 +143,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             peer.filter(|p| p.address.is_some())
                 .and_then(|p| f.reach.get(&p.key)).map(|p| p.tor).unwrap_or_default()
         };
+        let alike = mutual(f, c, perhaps).filter(|o| !row.mismatch && index.get(&o.key).is_some_and(|(.., wrong)| !wrong));
         endpoints.push(ContactEndpoint {
             chat_stats: if c.glaux { reach.chat.summary(now) } else { reach.relay.relay_summary() },
             pay_stats: reach.pay.summary(now),
@@ -200,11 +201,10 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             address: addr.unwrap_or_default().into(),
             unread,
             joins: if row.mismatch { Default::default() } else {
-                joins(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.key.as_str()).unwrap_or_default().into()
+                mutual(f, c, joins).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.key.as_str()).unwrap_or_default().into()
             },
-            perhaps: if row.mismatch { Default::default() } else {
-                perhaps(f, c).filter(|o| index.get(&o.key).is_some_and(|(.., wrong)| !wrong)).map(|o| o.shown.as_str()).unwrap_or_default().into()
-            },
+            perhaps: alike.map(|o| o.shown.as_str()).unwrap_or_default().into(),
+            perhaps_keys: alike.map(|o| [c, o].map(|c| format!("{} · {}…", if c.glaux { "GlauxMail" } else { "Nostr" }, c.key.chars().take(8).collect::<String>())).join("  +  ")).unwrap_or_default().into(),
         });
     }
     crate::people_filter::coverage(&mut endpoints);
@@ -266,11 +266,15 @@ fn perhaps<'a>(f: &'a Flow, c: &ContactRec) -> Option<&'a ContactRec> {
     others.next().filter(|_| others.next().is_none())
 }
 
+/// Each of the two finds the other alone. Of two that read alike on one side
+/// neither may be offered the one on the other.
+fn mutual<'a>(f: &'a Flow, c: &ContactRec, find: fn(&'a Flow, &ContactRec) -> Option<&'a ContactRec>) -> Option<&'a ContactRec> {
+    find(f, c).filter(|other| find(f, other).is_some_and(|back| back.key == c.key))
+}
+
 fn join_params(f: &Flow, key: &str) -> Option<Value> {
     let a = f.contacts.iter().find(|c| c.key == key)?;
-    // and the same from the other side
-    let b = joins(f, a).filter(|b| joins(f, b).is_some_and(|c| c.key == a.key))
-        .or_else(|| perhaps(f, a).filter(|b| perhaps(f, b).is_some_and(|c| c.key == a.key)))?;
+    let b = mutual(f, a, joins).or_else(|| mutual(f, a, perhaps))?;
     let (n, g) = if a.glaux { (b, a) } else { (a, b) };
     let address = |c: &ContactRec| payment_address_key(c.address.as_deref().filter(|a| !a.is_empty()), f.testnet?).ok().map(|a| a.map(|k| hex(&k)));
     Some(json!({"nostr":n.key, "glaux":g.key, "linked":true, "nostr_address":address(n)?, "glaux_address":address(g)?}))
@@ -527,6 +531,14 @@ mod tests {
             assert!(joins(&f, row).is_none(), "{i}");
             assert_eq!((perhaps(&f, row).is_some(), join_params(&f, &n).is_some()), (*asked, *asked), "{i}");
         }
+        // two on one side: nobody is offered anything, and no button stands there in vain
+        let mut twins = contacts.clone();
+        for c in &mut twins { c.checked = false; c.address = None; }
+        let mut twin = twins[1].clone();
+        twin.key = "44".repeat(32);
+        twins.push(twin);
+        let twins = flow(twins);
+        for c in &twins.contacts { assert!(mutual(&twins, c, perhaps).is_none() && join_params(&twins, &c.key).is_none(), "{}", c.key); }
         let mut linked = flow(contacts);
         linked.links = Links::from([(n.clone(), g.clone()), (g, n.clone())]);
         assert!(join_params(&linked, &n).is_none());

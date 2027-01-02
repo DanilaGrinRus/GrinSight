@@ -159,7 +159,11 @@ struct ConversationView: View {
     /// Two entries that look like one person: only the owner can tell.
     private func join(_ other: Contact) -> some View {
         HStack {
-            Hint(L("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", other.name.text))
+            VStack(alignment: .leading, spacing: 2) {
+                Hint(L("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", other.name.text))
+                Text([contact, other].map { ($0.isGlaux ? "GlauxMail" : "Nostr") + " · " + String($0.key.prefix(8)) + "…" }.joined(separator: "  +  "))
+                    .font(.system(.caption, design: .monospaced)).foregroundStyle(Paint.muted)
+            }
             Spacer()
             WorkButton(L("Join them"), prominent: false) {
                 do {

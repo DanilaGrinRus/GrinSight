@@ -92,21 +92,34 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(moved.asked(in: [moved], mailPays: false), .refused("left_address"))
         let bare = try person("g", ["glaux": true])
         XCTAssertEqual(bare.asked(in: [bare], mailPays: false), .refused("mail_payments_off"))
+        // for anyone only when nobody was picked, never because the picked one is gone
+        XCTAssertNil(Contact.asked(nil, in: [bare], mailPays: true))
+        XCTAssertEqual(Contact.asked("gone", in: [bare], mailPays: true), .refused("no_contact"))
+        XCTAssertEqual(Contact.asked("g", in: [bare], mailPays: true), .chat(bare))
         let silent = try person("n", ["active": false, "address": address, "left_address": true])
         XCTAssertEqual(silent.asked(in: [silent], mailPays: true), .refused("left_address"))
     }
 
+    /// Whom each of the contacts is offered, in their order. The list is always
+    /// the whole book, with the asked one in it, as the window has it.
+    private func offered(_ book: [Contact]) -> [String?] { book.map { $0.alike(in: book)?.key } }
+
     func testTwoEntriesThatReadAlikeAreAskedAbout() throws {
         let nostr = try person("n")
         let mail = try person("g", ["glaux": true, "raw_name": "ADA "])
-        XCTAssertEqual(nostr.alike(in: [nostr, mail])?.key, "g")
-        XCTAssertEqual(mail.alike(in: [nostr, mail])?.key, "n")
+        XCTAssertEqual(offered([nostr, mail]), ["g", "n"])
         // the same address is enough, and another one contradicts the name
-        XCTAssertNotNil(try person("n", ["address_key": "1"]).alike(in: [try person("g", ["glaux": true, "raw_name": "Eve", "address_key": "1"])]))
-        XCTAssertNil(try person("n", ["address_key": "1"]).alike(in: [try person("g", ["glaux": true, "address_key": "2"])]))
-        XCTAssertNil(nostr.alike(in: [mail, try person("h", ["glaux": true])]), "two of them are no question for one press")
-        XCTAssertNil(nostr.alike(in: [try person("g", ["glaux": true, "linked_key": "x"])]))
-        XCTAssertNil(nostr.alike(in: [try person("m")]), "the same kind")
+        let here = try person("n", ["address_key": "1"])
+        XCTAssertEqual(offered([here, try person("g", ["glaux": true, "raw_name": "Eve", "address_key": "1"])]), ["g", "n"])
+        XCTAssertEqual(offered([here, try person("g", ["glaux": true, "address_key": "2"])]), [nil, nil])
+        // two on either side: nobody is offered anything
+        XCTAssertEqual(offered([nostr, mail, try person("h", ["glaux": true])]), [nil, nil, nil])
+        XCTAssertEqual(offered([nostr, try person("m"), mail]), [nil, nil, nil])
+        // joined already, silent, moved away, or of the same kind
+        XCTAssertEqual(offered([nostr, try person("g", ["glaux": true, "linked_key": "x"])]), [nil, nil])
+        XCTAssertEqual(offered([nostr, try person("g", ["glaux": true, "active": false])]), [nil, nil])
+        XCTAssertEqual(offered([nostr, try person("g", ["glaux": true, "left_address": true])]), [nil, nil])
+        XCTAssertEqual(offered([nostr, try person("m")]), [nil, nil])
     }
 
     func testAMeasurementNamesNoSecret() {

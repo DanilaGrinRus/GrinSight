@@ -126,6 +126,9 @@ enum Say {
         case "move_unreadable": return L("Check the password, identity and signed data.")
         case "move_of_nobody": return L("No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed.")
         case "no_key": return L("The wallet sent no key")
+        case "no_contact": return L("No such contact")
+        case "left_address": return leftAddress
+        case "mail_payments_off": return L("Payments are switched off in GlauxMail.")
         default: return L("The wallet refused")
         }
     }

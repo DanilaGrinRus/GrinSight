@@ -686,7 +686,7 @@ export component ChatPage inherits Rectangle {
             Text {
                 text: ContactRoutes.join-error != "" ? ContactRoutes.join-error
                     : ContactRoutes.joinable(root.channel-index) ? @tr("You have two entries for this person")
-                    : @tr("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", ContactRoutes.perhaps(root.channel-index));
+                    : @tr("There is another “{}” among your contacts. Join them only if it is the same person: messages and payments will be one.", ContactRoutes.perhaps(root.channel-index)) + "\n" + ContactRoutes.rows[root.channel-index].perhaps-keys;
                 color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
             }
             VerticalLayout {

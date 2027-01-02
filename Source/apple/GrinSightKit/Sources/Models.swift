@@ -317,6 +317,13 @@ public struct Contact: Sendable, Equatable, Identifiable {
         return linkedKey.flatMap { key in contacts.first { $0.key == key && !$0.isGlaux && $0.active } }
     }
 
+    /// The same by the key the owner picked; `nil`: nobody was picked, and the
+    /// request is for anyone. One who was picked and is no longer there is not that.
+    public static func asked(_ picked: String?, in contacts: [Contact], mailPays: Bool) -> Asked? {
+        guard let picked else { return nil }
+        return contacts.first { $0.key == picked }?.asked(in: contacts, mailPays: mailPays) ?? .refused("no_contact")
+    }
+
     /// How a request for GRIN reaches this person.
     public enum Asked: Sendable, Equatable {
         /// A card in the conversation.
@@ -337,8 +344,14 @@ public struct Contact: Sendable, Equatable, Identifiable {
 
     /// An entry of the other kind that reads like the same person: the address or
     /// the name is the same and nothing contradicts it. Neither is a proof: the
-    /// owner is asked, and more than one is no question for a single press.
+    /// owner is asked, and only when each of the two reads like the other alone:
+    /// more than one is no question for a single press.
     public func alike(in contacts: [Contact]) -> Contact? {
+        guard let other = onlyAlike(in: contacts), other.onlyAlike(in: contacts)?.key == key else { return nil }
+        return other
+    }
+
+    private func onlyAlike(in contacts: [Contact]) -> Contact? {
         func reads(_ contact: Contact) -> String {
             contact.rawName.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         }
